@@ -68,6 +68,8 @@ A scalar field maps a 2-D point to a single float: `f(x) → float`.  They are u
 | `GaussianField(center, sigma, scale)` | `f(x) = scale · exp(−‖x − center‖² / 2σ²)` |
 | `ConstantField(value)` | `f(x) = value` |
 | `BoxField(min_corner, max_corner, inside_value, outside_value)` | `inside_value` if `x` is inside the box, else `outside_value` |
+| `MatrixField(min_corner, max_corner, data, normalize)` | `data`, a 2-D array such as a grayscale image, stretched over the box with bilinear interpolation; 0 outside the box |
+| `KernelProbabilisticMatrixField(min_corner, max_corner, data, normalize, sigma)` | `exp(−‖x − c‖² / 2σ²) · m(x)`, where `m` is the `MatrixField` and `c` is the center of the box |
 
 ### Vector fields — `flowfields.vector_fields`
 
@@ -90,6 +92,16 @@ A vector field maps a 2-D point to a 2-D vector: `F(x) → np.ndarray`.  Most fi
 | `FieldSelect(fields, weights, ...)` | probabilistic selection; switches fields over time with optional linear interpolation |
 
 Weights can be a plain `float`, a `ScalarField` instance (position-dependent), or `None` (equal weights).
+
+### Color fields — `flowfields.color_fields`
+
+A color field maps a 2-D point to an RGB color: `C(x) → np.ndarray`.
+
+| Class | Behaviour |
+| --- | --- |
+| `MatrixColorField(min_corner, max_corner, data, n_colors, kernel_size, temperature, ...)` | reduces an image to a palette of `n_colors`, then draws color `k` with probability `p_k(x) ∝ exp(z_k(x) / temperature)`, where `z_k(x)` is the fraction of color `k` in a window around `x` |
+
+In the fields that read a matrix, the first row is at the top of the box (the highest y), so `(0, 0)` is at the bottom left of an image over a box from `(0, 0)`.  `flowfields.utils.open_image` loads an image file as a matrix.
 
 ---
 
