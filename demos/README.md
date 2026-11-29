@@ -148,7 +148,7 @@ Gives a color for each point. It reduces the image to `n_colors` colors with k-m
 
 Each point in this figure is one call to the field.
 
-Unlike `MatrixField`, this field has `y=0` at the **top** of the image, so the demos flip y to draw.
+As in `MatrixField`, the first row of the image is at the **top** of the box (the highest y).
 
 ![The image redrawn with points, with 4 and 16 colors and a high temperature](outputs/12-matrix_color_field.png)
 

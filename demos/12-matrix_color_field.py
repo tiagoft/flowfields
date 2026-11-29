@@ -14,6 +14,5 @@ for ax, kwargs in zip(axes, options.values()):
     color_field = MatrixColorField(EIFFEL_MIN, EIFFEL_MAX, data, kernel_size=0.05, rng=RNG, **kwargs)
     points = RNG.uniform(EIFFEL_MIN, EIFFEL_MAX, size=(30000, 2))
     colors = [color_field(point) for point in points]
-    # MatrixColorField has y=0 at the top of the image, so y is flipped to draw.
-    ax.scatter(points[:, 0], EIFFEL_MAX[1] - points[:, 1], color=colors, s=3)
+    ax.scatter(points[:, 0], points[:, 1], color=colors, s=3)
 save(fig, __file__)
