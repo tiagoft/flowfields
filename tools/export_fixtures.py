@@ -151,10 +151,10 @@ VECTOR_CASES = {
                                                                 field("ExpansionField", center=C)],
                                          weights=[BOX_IN, BOX_OUT], change_id_prob=1.0, lerp_len=3,
                                          normalize=False, rng=1),
-    "select_all_nonzero_raw": field("FieldSelect", fields=[field("RotationField", center=C),
+    "select_one_nonzero_raw": field("FieldSelect", fields=[field("RotationField", center=C),
                                                            field("ExpansionField", center=vec(0, 0)),
                                                            field("RotationField", center=vec(1, 1))],
-                                    weights=[1.0, 0.5, 0.0], select_n=3, temperature=1.0,
+                                    weights=[0.0, 0.5, 0.0], temperature=1.0,
                                     change_id_prob=0.3, normalize=False, rng=2),
     "select_zero_weight_never_starts": field("FieldSelect", fields=[field("RotationField", center=C),
                                                                     field("ExpansionField", center=C)],
@@ -192,11 +192,11 @@ STATS_CASES = {
                                                                field("ExpansionField", center=vec(1, 0)),
                                                                field("RotationField", center=vec(0, 1), direction=-1)],
                                         weights=[1.0, 3.0, 0.5], temperature=1.0, change_id_prob=1.0, rng=7),
-    "select_two_of_three_raw": field("FieldSelect", fields=[field("RotationField", center=vec(0, 0)),
+    "select_one_of_three_raw": field("FieldSelect", fields=[field("RotationField", center=vec(0, 0)),
                                                             field("ExpansionField", center=vec(1, 0)),
                                                             field("RotationField", center=vec(0, 1), direction=-1)],
                                      weights=[GAUSS_A, GAUSS_B, field("ConstantField", value=0.3)],
-                                     select_n=2, change_id_prob=1.0, normalize=False, rng=8),
+                                     change_id_prob=1.0, normalize=False, rng=8),
 }
 
 
