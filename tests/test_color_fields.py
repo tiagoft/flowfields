@@ -103,6 +103,13 @@ class TestMatrixColorField:
             assert color(x) == pytest.approx(expected)
             assert red_channel(x) == pytest.approx(expected[0])
 
+    def test_colors_absent_from_the_window_count_as_zero(self):
+        # Every pixel of a one-pixel window is red: z = [1, 0]
+        f = ff.MatrixColorField(p(0, 0), p(2, 1), IMAGE, n_colors=2, kernel_size=0.01, temperature=0.5)
+        red = int(np.argmin(np.linalg.norm(f.palette - RED, axis=1)))
+        for x in [p(0.2, 0.5), p(0, 0), p(0, 1)]:
+            assert f.get_probs(x)[red] == pytest.approx(1 / (1 + np.exp(-1 / 0.5)))
+
     def test_very_low_temperature_gives_no_nan(self):
         f = two_colors(temperature=1e-9)
         assert np.all(np.isfinite(f.get_probs(p(0.5, 0.5))))

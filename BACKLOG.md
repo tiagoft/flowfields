@@ -95,9 +95,6 @@ LICENSE.
       use, and `get_probs` prints before raising on NaN.
 - [ ] `KernelProbabilisticMatrixField.__call__` repeats the bilinear
       interpolation of `MatrixField` instead of reusing it.
-- [ ] The `MatrixColorField` docstring should say that every color missing
-      from the window counts as one pixel, so a window of a few pixels makes
-      all colors about equally likely.
 
 ## Decided against
 
