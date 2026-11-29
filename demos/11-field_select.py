@@ -13,7 +13,7 @@ weights = [sf.GaussianField(center, sigma=0.5) for center in centers]
 options = {
     "lerp_len=0": dict(lerp_len=0),
     "lerp_len=50": dict(lerp_len=50),
-    "select_n=3, temperature=2": dict(select_n=3, temperature=2.0, lerp_len=50),
+    "lerp_len=50, temperature=2": dict(temperature=2.0, lerp_len=50),
 }
 
 fig, axes = panels(list(options))
