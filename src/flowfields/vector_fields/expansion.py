@@ -36,7 +36,7 @@ class ExpansionField(FlowField):
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
-        self.center = center
+        self.center = np.asarray(center)
         self.direction = direction
         self.normalize = normalize
 

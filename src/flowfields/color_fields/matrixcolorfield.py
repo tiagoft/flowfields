@@ -3,7 +3,7 @@
 import numpy as np
 
 from flowfields.color_fields.base import ColorField
-from flowfields.utils import kmeans, warn_unused_arguments
+from flowfields.utils import check_box, kmeans, warn_unused_arguments
 
 
 class MatrixColorField(ColorField):
@@ -31,7 +31,8 @@ class MatrixColorField(ColorField):
             the matrix.
         temperature: Lower values favour the most common color in the window,
             and higher values approach a uniform draw from the whole palette,
-            including colors that are absent from the window.
+            including colors that are absent from the window.  0 always draws
+            the most common color, or one of them if they tie.
         rng: Random generator for the color draws, or a seed for one.
             ``None`` takes a fresh seed from the operating system.
         sample_size: Number of pixels that k-means uses to find the palette:
@@ -60,7 +61,15 @@ class MatrixColorField(ColorField):
         warn_unused_arguments(self, kwargs)
         self.min_corner = np.minimum(min_corner, max_corner)
         self.max_corner = np.maximum(min_corner, max_corner)
-        self.data = data
+        check_box(self, self.min_corner, self.max_corner)
+        self.data = np.asarray(data)
+        if self.data.ndim != 3 or self.data.shape[2] != 3 or self.data.size == 0:
+            raise ValueError(
+                "MatrixColorField needs an array of RGB colors with shape "
+                f"(H, W, 3): the shape of data is {self.data.shape}")
+        if not temperature >= 0:
+            raise ValueError(
+                f"temperature must be 0 or more, got {temperature}")
         self.n_colors = n_colors
         self.random_state = random_state
         self.kernel_size = kernel_size
@@ -119,13 +128,14 @@ class MatrixColorField(ColorField):
         ).astype(float)
 
         z = count / count.sum()  # Fraction of the window in each color
-        logits = z / self.temperature
-        logits -= logits.max()  # Keeps np.exp from overflowing at low temperatures
-        probs = np.exp(logits)
+        if self.temperature == 0:  # The limit: only the most common color
+            probs = (z == z.max()).astype(float)
+        else:
+            # Subtracting first keeps np.exp and the division from overflowing
+            # to NaN at low temperatures
+            with np.errstate(over="ignore"):
+                probs = np.exp((z - z.max()) / self.temperature)
         probs /= probs.sum()  # Normalize to get probabilities
-        if np.isnan(probs).any():
-            raise ValueError("NaN values found in probabilities.")
-
         return probs
 
     def __call__(self, x: np.ndarray) -> np.ndarray:

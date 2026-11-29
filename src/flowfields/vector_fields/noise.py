@@ -51,9 +51,9 @@ class NoiseField(FlowField):
         Returns a new random vector with the same shape as x.
         """
         if self.distribution == "gaussian":
-            noise = self.rng.normal(size=x.shape)
+            noise = self.rng.normal(size=np.shape(x))
         else:
-            noise = self.rng.uniform(low=-1.0, high=1.0, size=x.shape)
+            noise = self.rng.uniform(low=-1.0, high=1.0, size=np.shape(x))
         if self.normalize:
             noise = normalize_vector(noise)
         return noise

@@ -3,7 +3,7 @@
 import numpy as np
 
 from flowfields.scalar_fields.base import ScalarField
-from flowfields.utils import warn_unused_arguments
+from flowfields.utils import check_box, warn_unused_arguments
 
 
 class MatrixField(ScalarField):
@@ -36,7 +36,13 @@ class MatrixField(ScalarField):
         max_corner_ = np.maximum(min_corner, max_corner)
         self.min_corner = min_corner_
         self.max_corner = max_corner_
-        self.data = data
+        check_box(self, min_corner_, max_corner_)
+        self.data = np.asarray(data)
+        if self.data.ndim != 2 or self.data.size == 0:
+            raise ValueError(
+                f"{type(self).__name__} needs a 2D array of values, such as "
+                'open_image(filename, "L"): the shape of data is '
+                f"{self.data.shape}")
         self.normalize = normalize
         if self.normalize:
             self.data = self.data - np.min(self.data)
@@ -138,6 +144,9 @@ class KernelProbabilisticMatrixField(MatrixField):
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
+        if sigma == 0:
+            raise ValueError(
+                "KernelProbabilisticMatrixField needs a sigma other than 0")
         super().__init__(
             min_corner,
             max_corner,

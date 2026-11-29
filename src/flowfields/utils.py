@@ -51,6 +51,21 @@ def warn_unused_arguments(field: object, kwargs: dict) -> None:
     )
 
 
+def check_box(field: object, min_corner: np.ndarray, max_corner: np.ndarray) -> None:
+    """Raise an error if a box over which a field stretches a matrix is flat
+
+    Args:
+        field (object): The field being created
+        min_corner (np.ndarray): Lowest x and y of the box
+        max_corner (np.ndarray): Highest x and y of the box
+    """
+    if not np.all(max_corner > min_corner):
+        raise ValueError(
+            f"{type(field).__name__} needs a box with a width and a height: "
+            f"its corners are {list(map(float, min_corner))} and "
+            f"{list(map(float, max_corner))}")
+
+
 def open_image(filename: str, mode: str = "RGB") -> np.ndarray:
     """Open an image file as an array of pixels
 
