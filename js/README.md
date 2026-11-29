@@ -11,10 +11,10 @@ it, and gives the same numbers for the same inputs.
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.2.0/js/flowfields.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.3.0/js/flowfields.js"></script>
 ```
 
-The `@v0.2.0` in the URL is the version: each release on
+The `@v0.3.0` in the URL is the version: each release on
 [PyPI](https://pypi.org/project/flowfields/) has a tag of the same name.
 `@main` gives the latest code instead, which can change at any time.
 
