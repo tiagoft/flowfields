@@ -110,3 +110,12 @@ def test_open_image_applies_the_exif_orientation(tmp_path, orientation, expected
     if mode == "RGB":
         pixels = pixels[:, :, 0]
     assert np.round(pixels * 255).astype(int).tolist() == expected
+
+
+@pytest.mark.parametrize("function", [utils.normalize_vector, lambda v: utils.clamp_vector(v, 1.0, 2.0)])
+def test_a_zero_vector_is_copied(function):
+    for v in (p(0, 0), np.array([0, 0])):
+        out = function(v)
+        assert out is not v and out.dtype == float
+        out += 1.0
+        assert np.all(v == 0)

@@ -190,3 +190,8 @@ class TestMatrixColorFieldSample:
 
     def test_sampled_palette_still_finds_the_colors(self):
         assert np.allclose(sorted(two_colors(sample_size=0.2).palette.tolist()), sorted([RED, BLUE]))
+
+
+def test_call_takes_only_the_point():
+    with pytest.raises(TypeError):
+        two_colors(rng=0)(p(0.2, 0.5), random_state=0)

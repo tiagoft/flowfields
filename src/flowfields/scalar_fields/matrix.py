@@ -150,30 +150,7 @@ class KernelProbabilisticMatrixField(MatrixField):
         """
         Returns the scalar field value at point x.
         """
-        if np.all(x >= self.min_corner) and np.all(x <= self.max_corner):
-            # Apply Gaussian kernel
-            center = (self.min_corner + self.max_corner) / 2
-            distance = np.linalg.norm(x - center)
-            weight = np.exp(-0.5 * (distance / self.sigma) ** 2)
-
-            # Perform bilinear interpolation
-            t = (x - self.min_corner) / (self.max_corner - self.min_corner)
-            t = np.clip(t, 0.0, 1.0)
-
-            rc = np.array([1.0 - t[1], t[0]]) * (np.array(self.data.shape) - 1)
-            i0 = np.floor(rc).astype(int)
-            i1 = np.ceil(rc).astype(int)
-            w = rc - i0
-            v00 = self.data[i0[0], i0[1]]
-            v01 = self.data[i0[0], i1[1]]
-            v10 = self.data[i1[0], i0[1]]
-            v11 = self.data[i1[0], i1[1]]
-            zval = (
-                (1 - w[0]) * (1 - w[1]) * v00
-                + (1 - w[0]) * w[1] * v01
-                + w[0] * (1 - w[1]) * v10
-                + w[0] * w[1] * v11
-            )
-            return weight * zval
-        else:
-            return 0.0
+        center = (self.min_corner + self.max_corner) / 2
+        distance = np.linalg.norm(x - center)
+        weight = np.exp(-0.5 * (distance / self.sigma) ** 2)
+        return weight * super().__call__(x)
