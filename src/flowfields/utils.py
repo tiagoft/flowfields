@@ -5,7 +5,7 @@ import inspect
 import warnings
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageOps
 
 
 class UnusedArgumentWarning(UserWarning):
@@ -54,6 +54,9 @@ def warn_unused_arguments(field: object, kwargs: dict) -> None:
 def open_image(filename: str, mode: str = "RGB") -> np.ndarray:
     """Open an image file as an array of pixels
 
+    Photos with an EXIF orientation are rotated or flipped to be upright, as
+    image viewers show them.
+
     Args:
         filename (str): Path to the image file
         mode (str): Pillow color mode. Use "RGB" for color and "L" for
@@ -64,7 +67,8 @@ def open_image(filename: str, mode: str = "RGB") -> np.ndarray:
             and (H, W) for "L"
     """
     with Image.open(filename) as img:
-        return np.array(img.convert(mode), dtype=float) / 255.0
+        upright = ImageOps.exif_transpose(img)
+        return np.array(upright.convert(mode), dtype=float) / 255.0
 
 
 def kmeans(
