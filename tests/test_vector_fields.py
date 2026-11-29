@@ -150,7 +150,7 @@ class TestFieldSelect:
     def test_same_seed_same_sequence(self):
         def run(seed):
             f = ff.FieldSelect([ROT, EXP, ff.RotationField(p(1, 1))], change_id_prob=0.3,
-                               lerp_len=3, select_n=2, rng=seed)
+                               lerp_len=3, rng=seed)
             return [f(x) for x in POINTS * 10]
 
         assert np.allclose(run(5), run(5))
@@ -162,9 +162,9 @@ class TestFieldSelect:
             assert np.all(np.isfinite(f(x)))
 
     def test_zero_weight_fields_are_never_selected(self):
-        f = ff.FieldSelect([ROT, EXP], weights=[0.0, 1.0], select_n=2, rng=0)
+        f = ff.FieldSelect([ROT, EXP], weights=[0.0, 1.0], rng=0)
         for x in POINTS:
-            assert f.select_index(x).tolist() == [1]
+            assert f.select_index(x) == 1
 
     def test_unit_length(self):
         f = ff.FieldSelect([ROT, EXP], change_id_prob=0.5, lerp_len=4, rng=1)
@@ -176,7 +176,7 @@ class TestFieldSelect:
         f = ff.FieldSelect([rot, exp], change_id_prob=0.0, lerp_len=4, normalize=False, rng=0)
         # Start on the rotation, force a switch to the expansion and follow
         # the transition
-        f.last_idx = [0]
+        f.last_idx = 0
         f.current_field = ff.FieldSum(fields=[rot])
         f.next_field = ff.FieldSum(fields=[exp])
         x = p(1.0, 0.0)
@@ -190,7 +190,7 @@ class TestFieldSelect:
     def test_without_lerp_the_switch_is_immediate(self):
         rot, exp = ff.RotationField(p(0, 0)), ff.ExpansionField(p(0, 0))
         f = ff.FieldSelect([rot, exp], change_id_prob=0.0, normalize=False, rng=0)
-        f.last_idx = [0]
+        f.last_idx = 0
         f.current_field = ff.FieldSum(fields=[rot])
         f.next_field = ff.FieldSum(fields=[exp])
         x = p(1.0, 0.0)
@@ -207,4 +207,29 @@ class TestFieldSelect:
         for seed in range(10):
             f = ff.FieldSelect([ROT, EXP], weights=weights, change_id_prob=0.0, rng=seed)
             f(p(1, 0.1))  # far from the first Gaussian: its weight is ~1e-10
-            assert f.last_idx == [1]
+            assert f.last_idx == 1
+
+    def test_the_weights_only_choose_the_field(self):
+        box = ff.BoxField(p(0, 0), p(1, 1))
+        rot = ff.RotationField(p(0, 0))
+        f = ff.FieldSelect([rot, EXP], weights=[box, 0.0], change_id_prob=0.0, rng=0)
+        assert f(p(0.5, 0.5)) == pytest.approx(rot(p(0.5, 0.5)))
+        # Outside the box the weight is 0, but the field is still the active one
+        assert f(p(3.0, 2.0)) == pytest.approx(rot(p(3.0, 2.0)))
+
+    @pytest.mark.parametrize("normalize", [True, False])
+    def test_far_from_every_gaussian_the_length_is_still_1(self, normalize):
+        g = ff.GaussianField(p(0, 0), sigma=0.1)
+        f = ff.FieldSelect([ROT, EXP], weights=[g, g], change_id_prob=0.5, normalize=normalize, rng=0)
+        for _ in range(20):
+            assert np.linalg.norm(f(p(50, 40))) == pytest.approx(1.0)
+
+    def test_all_zero_weights_choose_uniformly(self):
+        f = ff.FieldSelect([ROT, EXP, ROT], weights=[0.0, 0.0, 0.0], rng=0)
+        counts = np.bincount([f.select_index(p(1, 1)) for _ in range(3000)], minlength=3)
+        assert np.all(np.abs(counts - 1000) < 150)
+
+    def test_select_n_is_gone(self):
+        with pytest.warns(ff.UnusedArgumentWarning, match="select_n"):
+            f = ff.FieldSelect([ROT, EXP], select_n=2, rng=0)
+        assert isinstance(f.select_index(p(1, 1)), int)

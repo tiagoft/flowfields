@@ -3,7 +3,7 @@
 // GENERATED from src/flowfields by the port-js skill (.claude/skills/port-js).
 // Do not edit by hand: change the Python code and run /port-js again.
 //
-// source-commit: ac3f835
+// source-commit: 3789100
 //
 // Not ported yet:     (nothing)
 // Python-only:        utils.open_image (use imageToMatrix), MatrixField.plot_figure
@@ -676,11 +676,12 @@
 
   /**
    * p_i(x) ∝ w_i(x)^(1 / (1 + T)); with probability changeIdProb per call,
-   * selectN fields are drawn and blended with FieldSum, over lerpLen calls.
+   * one field is drawn, with a transition over lerpLen calls. The weights only
+   * choose the field: they do not scale its vectors.
    */
   class FieldSelect extends FlowField {
     constructor({
-      fields, weights = null, selectN = 1, changeIdProb = 0.1, temperature = 0.0,
+      fields, weights = null, changeIdProb = 0.1, temperature = 0.0,
       normalize = true, lerpLen = 0, rng,
       ...rest
     }) {
@@ -690,20 +691,19 @@
       this.weights = weights;
       this.changeIdProb = changeIdProb;
       this.normalize = normalize;
-      this.selectN = selectN;
       this.temperature = temperature;
       this.lerpLen = lerpLen;
       this.lerpCount = 0;
       this.rng = defaultRng(rng);
 
-      // The first fields are drawn on the first call, where the weights can
+      // The first field is drawn on the first call, where the weights can
       // be evaluated
       this.lastIdx = null;
       this.currentField = null;
       this.nextField = null;
     }
 
-    /** Draws the indices of the fields to activate, without repetition. */
+    /** Draws the index of the field to activate. */
     selectIndex(x = null) {
       const magnitudes = this.listOfFields.map((_, idx) =>
         this.weights !== null && x !== null ? weightAt(this.weights[idx], x) : 1.0);
@@ -718,22 +718,14 @@
         const sum = p.reduce((a, b) => a + b, 0);
         p = p.map((v) => v / sum);
       }
-      // Fields with zero probability are never drawn, even if that means
-      // blending fewer than selectN fields
-      const nonzero = p.filter((v) => v !== 0).length;
-      return this.rng.choice(this.listOfFields.length, {
-        p,
-        size: Math.min(this.selectN, nonzero),
-        replace: false,
-      });
+      return this.rng.choice(this.listOfFields.length, { p });
     }
 
     at(x) {
       if ((this.lastIdx === null || this.rng.random() < this.changeIdProb) && this.lerpCount === 0) {
         this.lastIdx = this.selectIndex(x);
-        const fields = this.lastIdx.map((i) => this.listOfFields[i]);
-        const weights = this.weights !== null ? this.lastIdx.map((i) => this.weights[i]) : null;
-        this.nextField = new FieldSum({ fields, weights });
+        // No weights here: they choose the field, but do not scale it
+        this.nextField = new FieldSum({ fields: [this.listOfFields[this.lastIdx]] });
         this.lerpCount = 0;
         if (this.currentField === null) this.currentField = this.nextField; // first call: no transition
       }

@@ -130,13 +130,12 @@ With `weights=None` all fields tie and the first one always wins, so this class 
 
 [`11-field_select.py`](11-field_select.py)
 
-Draws which fields are active, and switches between them with probability `change_id_prob` at each call. The result depends on the previous calls as well as on the position, so this demo draws a single long line.
+Draws one active field, and draws again with probability `change_id_prob` at each call. The weights only choose the field: they do not scale it. The result depends on the previous calls as well as on the position, so this demo draws a single long line.
 
 - `lerp_len` smooths each switch over that many calls. Compare the corners of the first panel with the curves of the second.
-- `select_n` is how many fields are active at the same time.
 - A higher `temperature` makes the draw closer to uniform, ignoring the weights.
 
-![One long line with sharp switches, smooth switches, and three active fields](outputs/11-field_select.png)
+![One long line with sharp switches, smooth switches, and a higher temperature](outputs/11-field_select.png)
 
 ## Color fields
 
