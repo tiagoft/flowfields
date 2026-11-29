@@ -103,6 +103,9 @@ Differences from Python:
 - The same seed gives different random numbers in each language, so random
   fields have the same statistics but not the same draws.
 - `MatrixField.plot_figure` exists only in Python.
+- In both languages, `MatrixField` and `MatrixColorField` put the first row of
+  the matrix at the highest y. The p5 canvas has y growing downward, so flip
+  y when you read them: `colors.at(vec(x, height - 1 - y))`.
 - Options a field does not use give an `UnusedArgumentWarning` in the
   console, as in Python, but without the "did you mean" suggestion. To swap
   field types on purpose without it:
