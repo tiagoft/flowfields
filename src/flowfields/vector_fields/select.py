@@ -14,22 +14,21 @@ class FieldSelect(FlowField):
     """
     Stateful probabilistic field selector with optional smooth transitions.
 
-    At each call this field may stochastically switch to a new active sub-field
-    (or blend of sub-fields).  The selection is governed by a softmax-like
-    distribution over the weights:
+    At each call this field may stochastically switch to a new active
+    sub-field.  One field is drawn at a time, from a softmax-like distribution
+    over the weights:
 
         p_i(x) ∝ w_i(x)^(1 / (1 + T))
 
     where T = ``temperature``.  T = 0 keeps the raw weight ratios; larger T
     flattens the distribution toward uniform, making all fields equally likely.
 
-    ``select_n`` fields are drawn without replacement from this distribution and
-    combined via ``FieldSum`` to form the active field.
+    The weights only choose the field: they do not scale its vectors, so the
+    active field keeps its full strength wherever its weight is low or zero.
 
-    **Switching**: with probability ``change_id_prob`` at each call a new set of
-    ``select_n`` fields is sampled (using weights evaluated at the current x).
-    The first set is sampled on the first call, with the weights at that
-    point.
+    **Switching**: with probability ``change_id_prob`` at each call a new
+    field is drawn (using weights evaluated at the current x).  The first one
+    is drawn on the first call, with the weights at that point.
 
     **Interpolation**: when ``lerp_len > 0`` a transition between the outgoing
     and incoming active field is linearly interpolated over ``lerp_len`` calls:
@@ -44,13 +43,11 @@ class FieldSelect(FlowField):
         fields: List of candidate ``FlowField`` instances.
         weights: Per-field scalar or ``ScalarField`` weights used as selection
             probabilities.  ``None`` makes all fields equally likely.
-        select_n: Number of fields to blend at each active selection.  Fewer
-            are used if fewer fields have a non-zero weight at that point.
         change_id_prob: Probability of resampling the active field on each call.
         temperature: Controls distribution flatness; 0 = proportional to weight,
             higher values = more uniform.
         normalize: Whether to L2-normalise the output vector.  The active
-            fields are always normalised, so ``False`` only keeps the length
+            field is always normalised, so ``False`` only keeps the length
             of vectors interpolated during a transition.
         lerp_len: Number of steps over which to interpolate between field
             transitions.  0 = instantaneous switch.
@@ -62,7 +59,6 @@ class FieldSelect(FlowField):
         self,
         fields: Sequence[FlowField],
         weights: Sequence[float | ScalarField] | None = None,
-        select_n: int = 1,
         change_id_prob: float = 0.1,
         temperature: float = 0.0,
         normalize: bool = True,
@@ -75,21 +71,20 @@ class FieldSelect(FlowField):
         self.weights = weights
         self.change_id_prob = change_id_prob
         self.normalize = normalize
-        self.select_n = select_n
         self.temperature = temperature
         self.lerp_len = lerp_len
         self.lerp_count = 0
         self.rng = np.random.default_rng(rng)
 
-        # The first fields are drawn on the first call, where the weights can
+        # The first field is drawn on the first call, where the weights can
         # be evaluated
         self.last_idx = None
         self.current_field = None
         self.next_field = None
 
-    def select_index(self, x: np.ndarray | None = None) -> np.ndarray:
+    def select_index(self, x: np.ndarray | None = None) -> int:
         """
-        Draws the indices of the fields to activate.
+        Draws the index of the field to activate.
 
         Args:
             x: Point where the weights are evaluated.  If None, or if the field
@@ -97,7 +92,8 @@ class FieldSelect(FlowField):
                 if every weight is zero at x.
 
         Returns:
-            Array with the drawn indices, without repetition.
+            The drawn index.  Fields with weight zero are never drawn, unless
+            every weight is zero.
         """
         magnitudes = []
 
@@ -122,15 +118,7 @@ class FieldSelect(FlowField):
             p = p**(1.0 / (1.0 + self.temperature))
             p = p / np.sum(p)
 
-        idx = self.rng.choice(
-            len(self.list_of_fields),
-            p=p,
-            # Fields with zero probability are never drawn, even if that means
-            # blending fewer than select_n fields
-            size=min(self.select_n, np.count_nonzero(p)),
-            replace=False,
-        )
-        return idx
+        return int(self.rng.choice(len(self.list_of_fields), p=p))
 
     def __call__(
         self,
@@ -142,13 +130,9 @@ class FieldSelect(FlowField):
         if (self.last_idx is None\
                 or self.rng.random() < self.change_id_prob)\
                 and self.lerp_count == 0:
-            self.last_idx = self.select_index(x).tolist()
-            fields = [self.list_of_fields[i] for i in self.last_idx]
-            weights = [self.weights[i] for i in self.last_idx] if self.weights is not None else None
-            self.next_field = FieldSum(
-                fields=fields,
-                weights=weights,
-            )
+            self.last_idx = self.select_index(x)
+            # No weights here: they choose the field, but do not scale it
+            self.next_field = FieldSum(fields=[self.list_of_fields[self.last_idx]])
             self.lerp_count = 0
             if self.current_field is None:  # first call: no transition
                 self.current_field = self.next_field
