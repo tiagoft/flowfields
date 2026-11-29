@@ -8,6 +8,11 @@ from flowfields.scalar_fields import ScalarField
 from flowfields.utils import normalize_vector, warn_unused_arguments
 from flowfields.vector_fields.base import FlowField
 from flowfields.vector_fields.sum import FieldSum
+from flowfields.vector_fields.weights import (
+    check_choice_weight,
+    check_fields,
+    check_weights,
+)
 
 
 class FieldSelect(FlowField):
@@ -42,7 +47,7 @@ class FieldSelect(FlowField):
     Args:
         fields: List of candidate ``FlowField`` instances.
         weights: Per-field scalar or ``ScalarField`` weights used as selection
-            probabilities.  ``None`` makes all fields equally likely.
+            probabilities, so they cannot be negative.  ``None`` makes all fields equally likely.
         change_id_prob: Probability of resampling the active field on each call.
         temperature: Controls distribution flatness; 0 = proportional to weight,
             higher values = more uniform.
@@ -67,6 +72,12 @@ class FieldSelect(FlowField):
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
+        check_fields(self, fields)
+        check_weights(self, fields, weights)
+        if weights is not None:
+            for idx, weight in enumerate(weights):
+                if not isinstance(weight, ScalarField):
+                    check_choice_weight(weight, idx)
         self.list_of_fields = fields
         self.weights = weights
         self.change_id_prob = change_id_prob
@@ -105,6 +116,7 @@ class FieldSelect(FlowField):
                 else:
                     weight_value = self.weights[idx]
 
+                check_choice_weight(weight_value, idx)
                 magnitudes.append(weight_value)
             else:
                 magnitudes.append(1.0)

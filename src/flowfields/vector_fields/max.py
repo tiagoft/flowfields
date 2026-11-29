@@ -7,6 +7,7 @@ import numpy as np
 from flowfields.scalar_fields import ScalarField
 from flowfields.utils import normalize_vector, warn_unused_arguments
 from flowfields.vector_fields.base import FlowField
+from flowfields.vector_fields.weights import check_fields, check_weights
 
 
 class FieldMax(FlowField):
@@ -41,6 +42,8 @@ class FieldMax(FlowField):
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
+        check_fields(self, fields)
+        check_weights(self, fields, weights)
         self.list_of_fields = fields
         self.weights = weights
         self.normalize = normalize

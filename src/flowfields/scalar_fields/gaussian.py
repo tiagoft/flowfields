@@ -30,7 +30,9 @@ class GaussianField(ScalarField):
                  scale: float = 1.0,
                  **kwargs):
         warn_unused_arguments(self, kwargs)
-        self.center = center
+        if sigma == 0:
+            raise ValueError("GaussianField needs a sigma other than 0")
+        self.center = np.asarray(center)
         self.sigma = sigma
         self.scale = scale
 

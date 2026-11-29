@@ -3,7 +3,7 @@
 // GENERATED from src/flowfields by the port-js skill (.claude/skills/port-js).
 // Do not edit by hand: change the Python code and run /port-js again.
 //
-// source-commit: 3789100
+// source-commit: 0a971ae
 //
 // Not ported yet:     (nothing)
 // Python-only:        utils.open_image (use imageToMatrix), MatrixField.plot_figure
@@ -191,6 +191,24 @@
       s += t * t;
     }
     return s;
+  }
+
+  /** Throws if a box over which a field stretches a matrix is flat. */
+  function checkBox(field, minCorner, maxCorner) {
+    if (!(maxCorner.x > minCorner.x && maxCorner.y > minCorner.y)) {
+      throw new Error(`${field.constructor.name} needs a box with a width and a height: its corners are ` +
+        `[${minCorner.x}, ${minCorner.y}] and [${maxCorner.x}, ${maxCorner.y}]`);
+    }
+  }
+
+  /** Whether v is an array, or a typed array such as Float32Array. */
+  function isArray(v) {
+    return Array.isArray(v) || ArrayBuffer.isView(v);
+  }
+
+  /** Whether data is an array of rows with at least one value. */
+  function isMatrix(data) {
+    return Array.isArray(data) && data.length > 0 && isArray(data[0]) && data[0].length > 0;
   }
 
   /** Index of the nearest center to each point; ties go to the first one. */
@@ -401,6 +419,7 @@
     constructor({ center, sigma = 1.0, scale = 1.0, ...rest }) {
       super();
       warnUnusedArguments(this, rest);
+      if (sigma === 0) throw new Error("GaussianField needs a sigma other than 0");
       this.center = asVector(center);
       this.sigma = sigma;
       this.scale = scale;
@@ -456,6 +475,10 @@
       const b = asVector(maxCorner);
       this.minCorner = vec(Math.min(a.x, b.x), Math.min(a.y, b.y));
       this.maxCorner = vec(Math.max(a.x, b.x), Math.max(a.y, b.y));
+      checkBox(this, this.minCorner, this.maxCorner);
+      if (!isMatrix(data) || typeof data[0][0] !== "number") {
+        throw new Error(`${this.constructor.name} needs a 2D array of values, such as imageToMatrix(img, "L")`);
+      }
       this.data = data;
       this.normalize = normalize;
       if (this.normalize) {
@@ -506,19 +529,17 @@
   /** A MatrixField multiplied by a Gaussian centred on its box. */
   class KernelProbabilisticMatrixField extends MatrixField {
     constructor({ minCorner, maxCorner, data, normalize = false, sigma = 1.0, ...rest }) {
+      if (sigma === 0) throw new Error("KernelProbabilisticMatrixField needs a sigma other than 0");
       super({ minCorner, maxCorner, data, normalize });
       warnUnusedArguments(this, rest);
       this.sigma = sigma;
     }
 
     at(x) {
-      if (this._inside(x)) {
-        const center = p5.Vector.add(this.minCorner, this.maxCorner).div(2);
-        const distance = p5.Vector.sub(x, center).mag();
-        const weight = Math.exp(-0.5 * (distance / this.sigma) ** 2);
-        return weight * this._interpolate(x);
-      }
-      return 0.0;
+      const center = p5.Vector.add(this.minCorner, this.maxCorner).div(2);
+      const distance = p5.Vector.sub(x, center).mag();
+      const weight = Math.exp(-0.5 * (distance / this.sigma) ** 2);
+      return weight * super.at(x);
     }
   }
 
@@ -534,6 +555,36 @@
 
     at(x) {
       throw new Error("Subclasses should implement this method.");
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // src/flowfields/vector_fields/weights.py
+  // ---------------------------------------------------------------------------
+
+  /** Throws unless there is one weight per field, each a number or a ScalarField. */
+  function checkWeights(owner, fields, weights) {
+    if (weights === null) return;
+    const name = owner.constructor.name;
+    if (weights.length !== fields.length) {
+      throw new Error(`${name} needs one weight per field: got ${weights.length} weights for ${fields.length} fields`);
+    }
+    weights.forEach((weight, idx) => {
+      if (typeof weight !== "number" && !(weight instanceof ScalarField)) {
+        throw new Error(`${name} weights must be numbers or ScalarField instances: weight ${idx} is a ${typeof weight}`);
+      }
+    });
+  }
+
+  /** Throws if there are no fields to choose from. */
+  function checkFields(owner, fields) {
+    if (fields.length === 0) throw new Error(`${owner.constructor.name} needs at least one field`);
+  }
+
+  /** Throws unless a weight can be used as a selection probability. */
+  function checkChoiceWeight(value, idx) {
+    if (!(value >= 0 && value < Infinity)) {
+      throw new Error(`FieldSelect weights must be finite and not negative: weight ${idx} is ${value}`);
     }
   }
 
@@ -623,6 +674,7 @@
     constructor({ fields, weights = null, normalize = true, ...rest }) {
       super();
       warnUnusedArguments(this, rest);
+      checkWeights(this, fields, weights);
       this.listOfFields = fields;
       this.weights = weights;
       this.normalize = normalize;
@@ -649,6 +701,8 @@
     constructor({ fields, weights = null, normalize = true, ...rest }) {
       super();
       warnUnusedArguments(this, rest);
+      checkFields(this, fields);
+      checkWeights(this, fields, weights);
       this.listOfFields = fields;
       this.weights = weights;
       this.normalize = normalize;
@@ -687,6 +741,13 @@
     }) {
       super();
       warnUnusedArguments(this, rest);
+      checkFields(this, fields);
+      checkWeights(this, fields, weights);
+      if (weights !== null) {
+        weights.forEach((weight, idx) => {
+          if (!(weight instanceof ScalarField)) checkChoiceWeight(weight, idx);
+        });
+      }
       this.listOfFields = fields;
       this.weights = weights;
       this.changeIdProb = changeIdProb;
@@ -705,8 +766,12 @@
 
     /** Draws the index of the field to activate. */
     selectIndex(x = null) {
-      const magnitudes = this.listOfFields.map((_, idx) =>
-        this.weights !== null && x !== null ? weightAt(this.weights[idx], x) : 1.0);
+      const magnitudes = this.listOfFields.map((_, idx) => {
+        if (this.weights === null || x === null) return 1.0;
+        const value = weightAt(this.weights[idx], x);
+        checkChoiceWeight(value, idx);
+        return value;
+      });
       const total = magnitudes.reduce((a, b) => a + b, 0);
       // If every weight is zero here, fall back to a uniform choice
       let p = total > 0
@@ -785,6 +850,11 @@
       const b = asVector(maxCorner);
       this.minCorner = vec(Math.min(a.x, b.x), Math.min(a.y, b.y));
       this.maxCorner = vec(Math.max(a.x, b.x), Math.max(a.y, b.y));
+      checkBox(this, this.minCorner, this.maxCorner);
+      if (!isMatrix(data) || !isArray(data[0][0]) || data[0][0].length !== 3) {
+        throw new Error("MatrixColorField needs an array of rows of [r, g, b] colors");
+      }
+      if (!(temperature >= 0)) throw new Error(`temperature must be 0 or more, got ${temperature}`);
       this.data = data;
       this.nColors = nColors;
       this.randomState = randomState;
@@ -841,12 +911,13 @@
       // Fraction of the window in each color
       const zSum = z.reduce((a, b) => a + b, 0);
       z = z.map((v) => v / zSum);
-      const logits = z.map((v) => v / this.temperature);
-      const maxLogit = Math.max(...logits);
-      let probs = logits.map((v) => Math.exp(v - maxLogit));
+      const zMax = Math.max(...z);
+      let probs = this.temperature === 0
+        ? z.map((v) => (v === zMax ? 1.0 : 0.0)) // the limit: only the most common color
+        // Subtracting first keeps the division from overflowing to NaN
+        : z.map((v) => Math.exp((v - zMax) / this.temperature));
       const pSum = probs.reduce((a, b) => a + b, 0);
       probs = probs.map((v) => v / pSum);
-      if (probs.some(Number.isNaN)) throw new Error("NaN values found in probabilities.");
       return probs;
     }
 
