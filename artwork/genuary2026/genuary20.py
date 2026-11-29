@@ -49,7 +49,6 @@ def run():
         fields=fields,
         weights=weights,
         change_id_prob=0.01,
-        select_n=3,
         temperature=1.5,
         lerp_len = 30,
     )
