@@ -3,7 +3,7 @@
 // GENERATED from src/flowfields by the port-js skill (.claude/skills/port-js).
 // Do not edit by hand: change the Python code and run /port-js again.
 //
-// source-commit: 9cb95cd
+// source-commit: ac3f835
 //
 // Not ported yet:     (nothing)
 // Python-only:        utils.open_image (use imageToMatrix), MatrixField.plot_figure
@@ -846,7 +846,7 @@
       const at = (ii, r, c) => ii[r * (w + 1) + c];
       let z = this.integralImages.map((ii) =>
         at(ii, yMax, xMax) - at(ii, yMin, xMax) - at(ii, yMax, xMin) + at(ii, yMin, xMin));
-      z = z.map((v) => Math.max(v, 1));
+      // Fraction of the window in each color
       const zSum = z.reduce((a, b) => a + b, 0);
       z = z.map((v) => v / zSum);
       const logits = z.map((v) => v / this.temperature);
