@@ -89,6 +89,20 @@ class TestMatrixColorField:
         border = f.get_probs(p(1.0, 0.5))
         assert border[red] == pytest.approx(1 / (1 + np.exp(-(1 / 9) / 0.5)))
 
+    @pytest.mark.parametrize("corners", [(p(0, 0), p(2, 1)), (p(2, 1), p(0, 0)),
+                                         (p(0, 1), p(2, 0)), (p(2, 0), p(0, 1))])
+    def test_first_row_is_at_the_highest_y_as_in_matrix_field(self, corners):
+        # Red on the top half, blue on the bottom half
+        image = np.zeros((20, 40, 3))
+        image[:10] = RED
+        image[10:] = BLUE
+        color = ff.MatrixColorField(*corners, image, n_colors=2, kernel_size=0.2,
+                                    temperature=0.01, rng=0)
+        red_channel = ff.MatrixField(*corners, image[:, :, 0])
+        for x, expected in [(p(1, 0.95), RED), (p(1, 0.05), BLUE)]:
+            assert color(x) == pytest.approx(expected)
+            assert red_channel(x) == pytest.approx(expected[0])
+
     def test_very_low_temperature_gives_no_nan(self):
         f = two_colors(temperature=1e-9)
         assert np.all(np.isfinite(f.get_probs(p(0.5, 0.5))))

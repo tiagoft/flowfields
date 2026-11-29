@@ -25,9 +25,7 @@ field = vf.FieldSum(
 )
 
 color_field = MatrixColorField(EIFFEL_MIN, EIFFEL_MAX, eiffel(), n_colors=16, temperature=0.05, rng=RNG)
-# MatrixColorField has y=0 at the top of the image, so y is flipped here.
-color = lambda x: color_field(np.array([x[0], EIFFEL_MAX[1] - x[1]]))
 
 fig, axes = panels(["image, fields and colors together"], EIFFEL_X, EIFFEL_Y)
-strokes(axes[0], field, n_lines=6000, n_steps=8, color=color, alpha=0.8)
+strokes(axes[0], field, n_lines=6000, n_steps=8, color=color_field, alpha=0.8)
 save(fig, __file__)

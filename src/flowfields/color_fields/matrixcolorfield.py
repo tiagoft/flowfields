@@ -16,13 +16,13 @@ class MatrixColorField(ColorField):
 
         p_k(x) ∝ exp( z_k(x) / temperature )
 
-    where z_k(x) is the fraction of the window's pixels in color k.  Unlike
-    ``MatrixField``, y grows from the top of the image: the first row of the
-    matrix is at the lowest y.
+    where z_k(x) is the fraction of the window's pixels in color k.  As in
+    ``MatrixField``, the first row of the matrix is at the top of the box (the
+    highest y), and swapping the corners changes nothing.
 
     Args:
-        min_corner: Point that maps to the first row and column of the matrix.
-        max_corner: Point that maps to the last row and column of the matrix.
+        min_corner: One corner of the bounding box.
+        max_corner: The opposite corner of the bounding box.
         data: Array of RGB colors with shape (H, W, 3).
         n_colors: Size of the palette.
         random_state: Seed for k-means (``flowfields.utils.kmeans``).  It
@@ -58,8 +58,8 @@ class MatrixColorField(ColorField):
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
-        self.min_corner = min_corner
-        self.max_corner = max_corner
+        self.min_corner = np.minimum(min_corner, max_corner)
+        self.max_corner = np.maximum(min_corner, max_corner)
         self.data = data
         self.n_colors = n_colors
         self.random_state = random_state
@@ -103,7 +103,8 @@ class MatrixColorField(ColorField):
         # Select a window from the data matrix based on the kernel size
         h, w, _ = self.data.shape
         center_x = int(t[0] * (w-1))
-        center_y = int(t[1] * (h-1))
+        # Rows grow downward and y grows upward, as in MatrixField
+        center_y = int((1.0 - t[1]) * (h-1))
         half_k = int(self.kernel_size * max(w, h) / 2)
         x_min = max(center_x - half_k, 0)
         x_max = min(center_x + half_k + 1, w)
