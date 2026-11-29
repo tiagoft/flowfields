@@ -225,7 +225,7 @@ def normalize_vector(v: np.ndarray) -> np.ndarray:
     """
     norm = np.linalg.norm(v)
     if norm == 0:
-        return v
+        return np.array(v, dtype=float)  # a copy, as for any other vector
     return v / norm
 
 
@@ -246,7 +246,7 @@ def clamp_vector(
     """
     norm = np.linalg.norm(v)
     if norm == 0:
-        return v
+        return np.array(v, dtype=float)  # a copy, as for any other vector
     clamped_norm = clamp(norm, min_length, max_length)
     return v / norm * clamped_norm
 
