@@ -121,9 +121,7 @@ class MatrixColorField(ColorField):
             + self.integral_images[:, y_min, x_min]
         ).astype(float)
 
-        z = count
-        z = z.clip(min=1)
-        z = z / z.sum()  # Normalize to get probabilities
+        z = count / count.sum()  # Fraction of the window in each color
         logits = z / self.temperature
         logits -= logits.max()  # Keeps np.exp from overflowing at low temperatures
         probs = np.exp(logits)
