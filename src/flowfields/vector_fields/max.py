@@ -1,5 +1,7 @@
 """Vector field that uses only the highest-weighted of its fields at each point."""
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from flowfields.scalar_fields import ScalarField
@@ -33,8 +35,8 @@ class FieldMax(FlowField):
 
     def __init__(
         self,
-        fields: list[FlowField],
-        weights: None | list[float] | list[ScalarField] = None,
+        fields: Sequence[FlowField],
+        weights: Sequence[float | ScalarField] | None = None,
         normalize: bool = True,
         **kwargs,
     ):

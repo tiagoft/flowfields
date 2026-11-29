@@ -1,5 +1,7 @@
 """Vector field that switches randomly between its fields as it is called."""
 
+from collections.abc import Sequence
+
 import numpy as np
 
 from flowfields.scalar_fields import ScalarField
@@ -58,8 +60,8 @@ class FieldSelect(FlowField):
 
     def __init__(
         self,
-        fields: list[FlowField],
-        weights: None | list[float] | list[ScalarField] = None,
+        fields: Sequence[FlowField],
+        weights: Sequence[float | ScalarField] | None = None,
         select_n: int = 1,
         change_id_prob: float = 0.1,
         temperature: float = 0.0,
