@@ -98,8 +98,6 @@ class MatrixColorField(ColorField):
         t = (x - self.min_corner) / (self.max_corner - self.min_corner)
         t = np.clip(t, 0.0, 1.0)
 
-
-
         # Select a window from the data matrix based on the kernel size
         h, w, _ = self.data.shape
         center_x = int(t[0] * (w-1))
@@ -110,7 +108,6 @@ class MatrixColorField(ColorField):
         x_max = min(center_x + half_k + 1, w)
         y_min = max(center_y - half_k, 0)
         y_max = min(center_y + half_k + 1, h)
-        #print(y_min, y_max, x_min, x_max)
 
         # Count the number of pixels closest to each cluster center within the
         # window via an O(1) integral-image box-sum lookup.
@@ -126,23 +123,14 @@ class MatrixColorField(ColorField):
         logits -= logits.max()  # Keeps np.exp from overflowing at low temperatures
         probs = np.exp(logits)
         probs /= probs.sum()  # Normalize to get probabilities
-        
-        # if probs contain NaN, print z and probs
         if np.isnan(probs).any():
-            print("NaN values found in probabilities.")
-            print("Count:", count)
-            print("z:", z)
-            print("probs:", probs)
             raise ValueError("NaN values found in probabilities.")
-                             
+
         return probs
-    
-            
-    def __call__(self, x: np.ndarray, random_state: int = 0) -> np.ndarray:
+
+    def __call__(self, x: np.ndarray) -> np.ndarray:
         """
         Draws a palette color for point x and returns it as an RGB array.
-
-        The ``random_state`` argument is not used.
         """
         probs = self.get_probs(x)
         sample = self.rng.choice(self.n_colors, p=probs.flatten())

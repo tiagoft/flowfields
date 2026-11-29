@@ -87,10 +87,6 @@ LICENSE.
       the classic flow field.
 - [ ] Plain functions as fields and weights, such as
       `weights=[lambda x: x[0] ** 2]`, without writing a subclass.
-- [ ] `MatrixColorField.__call__` takes a `random_state` argument it does not
-      use, and `get_probs` prints before raising on NaN.
-- [ ] `KernelProbabilisticMatrixField.__call__` repeats the bilinear
-      interpolation of `MatrixField` instead of reusing it.
 
 ## Decided against
 
