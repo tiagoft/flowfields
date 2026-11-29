@@ -91,3 +91,22 @@ def test_open_image(tmp_path):
     gray = utils.open_image(tmp_path / "image.png", mode="L")
     assert gray.shape == (4, 6)
     assert 0 < gray[0, 0] < 1
+
+
+@pytest.mark.parametrize("orientation, expected", [
+    (1, [[0, 50, 100], [150, 200, 250]]),
+    (2, [[100, 50, 0], [250, 200, 150]]),
+    (3, [[250, 200, 150], [100, 50, 0]]),
+    (6, [[150, 0], [200, 50], [250, 100]]),
+    (8, [[100, 250], [50, 200], [0, 150]]),
+])
+@pytest.mark.parametrize("mode", ["L", "RGB"])
+def test_open_image_applies_the_exif_orientation(tmp_path, orientation, expected, mode):
+    stored = Image.fromarray(np.array([[0, 50, 100], [150, 200, 250]], dtype=np.uint8))
+    exif = Image.Exif()
+    exif[274] = orientation
+    stored.save(tmp_path / "photo.png", exif=exif)
+    pixels = utils.open_image(tmp_path / "photo.png", mode)
+    if mode == "RGB":
+        pixels = pixels[:, :, 0]
+    assert np.round(pixels * 255).astype(int).tolist() == expected
