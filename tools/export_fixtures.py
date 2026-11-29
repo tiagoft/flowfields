@@ -233,7 +233,7 @@ def canonical_clusters(centers, labels):
 
 
 # An 8 x 12 image of flat colors: red, green and blue thirds, with a yellow
-# strip over the last two rows of the left half (highest y)
+# strip over the last two rows of the left half (lowest y)
 _IMAGE = np.zeros((8, 12, 3))
 _IMAGE[:, 0:4] = [0.9, 0.1, 0.1]
 _IMAGE[:, 4:8] = [0.1, 0.8, 0.2]
@@ -250,6 +250,8 @@ COLOR_CASES = {
                                data=IMAGE, n_colors=4, kernel_size=0.5, temperature=0.05),
     "color_whole_image_hot": field("MatrixColorField", min_corner=vec(1.0, 0.5), max_corner=vec(-1.0, -1.0),
                                    data=IMAGE, n_colors=4, kernel_size=1.0, temperature=10.0),
+    "color_small_window_swapped_y": field("MatrixColorField", min_corner=vec(-1.0, 0.5), max_corner=vec(1.0, -1.0),
+                                          data=IMAGE, n_colors=4, random_state=3, kernel_size=0.25, temperature=0.2),
     "color_window_sample": field("MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5),
                                  data=IMAGE, n_colors=4, kernel_size=0.5, sample_size=0.75),
 }

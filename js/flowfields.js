@@ -3,7 +3,7 @@
 // GENERATED from src/flowfields by the port-js skill (.claude/skills/port-js).
 // Do not edit by hand: change the Python code and run /port-js again.
 //
-// source-commit: 44b0626
+// source-commit: 9cb95cd
 //
 // Not ported yet:     (nothing)
 // Python-only:        utils.open_image (use imageToMatrix), MatrixField.plot_figure
@@ -779,7 +779,7 @@
   /**
    * p_k(x) ∝ exp(z_k(x) / temperature), z_k(x) = fraction of the window's
    * pixels in palette color k. data is an array of rows of [r, g, b], as from
-   * imageToMatrix(img, "RGB"); the first row is at the lowest y.
+   * imageToMatrix(img, "RGB"); the first row is at the top of the box (highest y).
    */
   class MatrixColorField extends ColorField {
     constructor({
@@ -789,8 +789,10 @@
     }) {
       super();
       warnUnusedArguments(this, rest);
-      this.minCorner = asVector(minCorner);
-      this.maxCorner = asVector(maxCorner);
+      const a = asVector(minCorner);
+      const b = asVector(maxCorner);
+      this.minCorner = vec(Math.min(a.x, b.x), Math.min(a.y, b.y));
+      this.maxCorner = vec(Math.max(a.x, b.x), Math.max(a.y, b.y));
       this.data = data;
       this.nColors = nColors;
       this.randomState = randomState;
@@ -833,7 +835,8 @@
 
       const h = this._h, w = this._w;
       const centerX = Math.trunc(tx * (w - 1));
-      const centerY = Math.trunc(ty * (h - 1));
+      // Rows grow downward and y grows upward, as in MatrixField
+      const centerY = Math.trunc((1.0 - ty) * (h - 1));
       const halfK = Math.trunc(this.kernelSize * Math.max(w, h) / 2);
       const xMin = Math.max(centerX - halfK, 0);
       const xMax = Math.min(centerX + halfK + 1, w);
