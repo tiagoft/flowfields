@@ -70,13 +70,16 @@ LICENSE.
 ## JS
 
 - [x] The publish workflow has an npm job, with trusted publishing.
-- [ ] Publish `flowfields` on npm by hand once, from the `v0.2.2` tag
-      (`cd js && npm login && npm publish`): npm configures trusted
-      publishing only on a package that exists.
-- [ ] On npmjs.com, in the package's Settings, add the trusted publisher:
-      GitHub Actions, user `tiagoft`, repository `flowfields`, workflow
-      `publish.yml`, environment `npm`, and tick `npm publish` under the
-      allowed actions. From then on, each `v*` tag publishes to npm too.
+- [x] The npm name is `@tiagoft/flowfields`: npm refuses `flowfields` as too
+      similar to the existing `flow-fields` (2026-11-30). Only the npm package
+      has the scope; PyPI and the repository keep `flowfields`.
+- [ ] Publish `@tiagoft/flowfields` on npm by hand once: npm configures
+      trusted publishing only on a package that exists.
+- [ ] Right before the next release, on npmjs.com, in the package's Settings,
+      add the trusted publisher: GitHub Actions, user `tiagoft`, repository
+      `flowfields`, workflow `publish.yml`, environment `npm`, and allow
+      `npm publish`. It expires if nothing is published with it in 2 days.
+      From then on, each `v*` tag publishes to npm too.
 - [ ] Publish `js/examples/` on GitHub Pages, so the sketches run in the
       browser from a link.
 
