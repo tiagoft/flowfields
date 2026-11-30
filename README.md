@@ -40,7 +40,7 @@ pip install git+https://github.com/tiagoft/flowfields.git
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.3.0/js/flowfields.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.4.4/js/flowfields.js"></script>
 ```
 
 Build fields inside `setup()` or later. The [JS README](https://github.com/tiagoft/flowfields/blob/main/js/README.md) shows how

@@ -11,14 +11,15 @@ it, and gives the same numbers for the same inputs.
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.3.0/js/flowfields.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.4.4/js/flowfields.js"></script>
 ```
 
-The `@v0.3.0` in the URL is the version: each release on
+The `@v0.4.4` in the URL is the version: each release on
 [PyPI](https://pypi.org/project/flowfields/) has a tag of the same name.
 `@main` gives the latest code instead, which can change at any time.
 
-It defines the global `flowfields`. In node, `require("flowfields")` gives the
+It defines the global `flowfields`. In node, install it with
+`npm install @tiagoft/flowfields`; `require("@tiagoft/flowfields")` gives the
 same object, but p5 must already be loaded as the global `p5`.
 
 Build fields inside `setup()` or later: p5 2.x only finishes setting up
