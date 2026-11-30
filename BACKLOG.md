@@ -73,8 +73,9 @@ LICENSE.
 - [x] The npm name is `@tiagoft/flowfields`: npm refuses `flowfields` as too
       similar to the existing `flow-fields` (2026-11-30). Only the npm package
       has the scope; PyPI and the repository keep `flowfields`.
-- [ ] Publish `@tiagoft/flowfields` on npm by hand once: npm configures
-      trusted publishing only on a package that exists.
+- [x] Publish `@tiagoft/flowfields` on npm by hand once: npm configures
+      trusted publishing only on a package that exists (0.4.2,
+      2026-11-30).
 - [ ] Right before the next release, on npmjs.com, in the package's Settings,
       add the trusted publisher: GitHub Actions, user `tiagoft`, repository
       `flowfields`, workflow `publish.yml`, environment `npm`, and allow
