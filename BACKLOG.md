@@ -86,9 +86,10 @@ LICENSE.
 
 ## Library
 
-- [ ] A Perlin or simplex noise field: a noise that is coherent in space,
+- [x] `PerlinField`, a Perlin noise field: a noise that is coherent in space,
       unlike `NoiseField`, which draws a new vector at every call. It is
       the classic flow field.
+- [ ] Port `PerlinField` to JS with `/port-js`.
 - [ ] Plain functions as fields and weights, such as
       `weights=[lambda x: x[0] ** 2]`, without writing a subclass.
 

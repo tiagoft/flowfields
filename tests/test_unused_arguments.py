@@ -22,6 +22,7 @@ FIELDS = {
     "RotationField": (ff.RotationField, {"center": Z}),
     "ExpansionField": (ff.ExpansionField, {"center": Z}),
     "NoiseField": (ff.NoiseField, {"rng": 0}),
+    "PerlinField": (ff.PerlinField, {"rng": 0}),
     "FieldSum": (ff.FieldSum, {"fields": [ff.RotationField(Z)]}),
     "FieldMax": (ff.FieldMax, {"fields": [ff.RotationField(Z)]}),
     "FieldSelect": (ff.FieldSelect, {"fields": [ff.RotationField(Z)], "rng": 0}),
