@@ -16,7 +16,7 @@ Demos that need an image use [`eiffel.jpeg`](eiffel.jpeg).
 | Group | Demos |
 | --- | --- |
 | Scalar fields | [GaussianField](#01--gaussianfield), [ConstantField](#02--constantfield), [BoxField](#03--boxfield), [MatrixField](#04--matrixfield), [KernelProbabilisticMatrixField](#05--kernelprobabilisticmatrixfield) |
-| Vector fields | [RotationField](#06--rotationfield), [ExpansionField](#07--expansionfield), [NoiseField](#08--noisefield) |
+| Vector fields | [RotationField](#06--rotationfield), [ExpansionField](#07--expansionfield), [NoiseField](#08--noisefield), [PerlinField](#17--perlinfield) |
 | Combining fields | [FieldSum](#09--fieldsum), [FieldMax](#10--fieldmax), [FieldSelect](#11--fieldselect) |
 | Color fields | [MatrixColorField](#12--matrixcolorfield) |
 | Vector utilities | [rotate_vector](#13--rotate_vector), [quantize_vector](#14--quantize_vector), [clamp_vector](#15--clamp_vector) |
@@ -103,6 +103,16 @@ A new random vector at every call, regardless of the position. Following it give
 Each coordinate comes from a normal distribution by default, which makes all directions equally likely. With `distribution="uniform"` the vectors come from a square, which favors the diagonals. Each line below is one vector:
 
 ![Directions of the gaussian and uniform distributions](outputs/08-noise_field_directions.png)
+
+### 17 — PerlinField
+
+[`17-perlin_field.py`](17-perlin_field.py)
+
+Random directions that change smoothly across space, the classic flow field. Each coordinate of the vector is an independent Perlin noise, and a larger `scale` gives wider curves. The field is drawn once, when it is created, so the same point always gives the same vector. With `normalize=False` the length also varies, and the lines get shorter where the noise is weak.
+
+![PerlinField with two scales and without normalization](outputs/17-perlin_field.png)
+
+The noise comes from Ken Perlin, [An Image Synthesizer](https://doi.org/10.1145/325165.325247) (SIGGRAPH 1985), with the smoother interpolation curve of [Improving Noise](https://doi.org/10.1145/566654.566636) (2002, [free PDF](https://mrl.cs.nyu.edu/~perlin/paper445.pdf)).
 
 ## Combining fields
 
