@@ -28,3 +28,13 @@ for ax, space in zip(axes, spaces):
     palette = sorted(color_field.palette.tolist(), key=sum)
     ax.inset_axes([0, -0.1, 1, 0.08], xticks=[], yticks=[]).imshow([palette], aspect="auto")
 save(fig, __file__, "_color_space")
+
+# One mixture of Gaussians, with its standard deviation scaled between draws.
+color_field = MatrixColorField(EIFFEL_MIN, EIFFEL_MAX, data, n_colors=6, backend="gmm", rng=RNG)
+scales = [0, 1, 3]
+fig, axes = panels([f'backend="gmm", std_scale={s}' for s in scales], EIFFEL_X, EIFFEL_Y)
+for ax, scale in zip(axes, scales):
+    color_field.std_scale = scale
+    points = RNG.uniform(EIFFEL_MIN, EIFFEL_MAX, size=(30000, 2))
+    ax.scatter(points[:, 0], points[:, 1], color=[color_field(point) for point in points], s=3)
+save(fig, __file__, "_gmm")

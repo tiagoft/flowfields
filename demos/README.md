@@ -165,6 +165,10 @@ As in `MatrixField`, the first row of the image is at the **top** of the box (th
 
 ![The image redrawn with 6 colors found in RGB and in HSV](outputs/12-matrix_color_field_color_space.png)
 
+With `backend="gmm"`, the colors are grouped by a mixture of `n_colors` Gaussians instead of k-means. At each point, the field takes the Gaussian with the highest likelihood for the pixel there and draws a new color from it, so the colors are not limited to a palette. `std_scale` multiplies the standard deviation of the Gaussians and can change at any time: `0` always gives the mean, and higher values give more distant colors. `kernel_size` and `temperature` are not used.
+
+![The image redrawn with 6 Gaussians and three values of std_scale](outputs/12-matrix_color_field_gmm.png)
+
 ## Vector utilities
 
 Functions from `flowfields.utils` that modify a vector. The demos apply them to each step of a line.
