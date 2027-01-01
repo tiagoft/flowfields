@@ -99,6 +99,39 @@ for (const c of cases) {
       const again = flowfields.kmeans(c.data, c.n_clusters, c.seed, 100, 1e-4, c.sample_size);
       assert.equal(JSON.stringify(again), JSON.stringify([centers, labels]), "same seed, different clusters");
     });
+  } else if (c.kind === "gmm") {
+    test(`gmm ${c.name}`, () => {
+      const before = JSON.stringify(c.data);
+      const fit = () => flowfields.gmm(c.data, c.n_components, c.seed, 100, 1e-3, c.sample_size);
+      const [weights, means, covariances] = fit();
+      assert.equal(JSON.stringify(c.data), before, "the data was changed");
+      const rows = means.map((mean, k) => [...mean, weights[k], ...covariances[k].flat()]);
+      close_(rows.sort(byColor), c.expected, "mixture");
+      assert.equal(JSON.stringify(fit()), JSON.stringify([weights, means, covariances]), "same seed, different mixture");
+    });
+  } else if (c.kind === "perlin") {
+    test(`perlin ${c.name}`, () => {
+      // The same seed gives the same field, and the tables are well formed
+      const field = build(c.spec);
+      const again = build(c.spec);
+      for (let k = 0; k < 2; k++) {
+        assert.deepEqual([...field.permutations[k]].sort((a, b) => a - b), [...c.permutations[k]].sort((a, b) => a - b));
+        assert.ok(field.angles[k].length === 256 && field.angles[k].every((a) => a >= 0 && a < 2 * Math.PI));
+      }
+      for (const pt of c.points) {
+        const x = new p5.Vector(pt[0], pt[1]);
+        assert.deepEqual(plain(field.at(x)), plain(again.at(x)), "same seed, different fields");
+      }
+
+      // With Python's tables, the values are the same as in Python
+      field.permutations = c.permutations;
+      field.angles = c.angles;
+      c.points.forEach((pt, i) => {
+        const x = new p5.Vector(pt[0], pt[1]);
+        close_(plain(field.at(x)), c.expected[i], `at (${pt})`);
+        assert.deepEqual([x.x, x.y], pt, `at (${pt}): the input point was changed`);
+      });
+    });
   } else if (c.kind === "color_probs") {
     test(`color_probs ${c.name}`, () => {
       const field = build(c.spec);
@@ -128,16 +161,17 @@ for (const c of cases) {
       for (let k = 0; k < c.n; k++) s.push(plain(field.at(x)));
       const mean = (a) => a.reduce((p, q) => p + q, 0) / a.length;
       const variance = (a) => { const m = mean(a); return mean(a.map((v) => (v - m) ** 2)); };
-      const norms = s.map(([a, b]) => Math.hypot(a, b));
+      const norms = s.map((v) => Math.hypot(...v));
       const got = {
-        mean: [mean(s.map((v) => v[0])), mean(s.map((v) => v[1]))],
-        var: [variance(s.map((v) => v[0])), variance(s.map((v) => v[1]))],
+        mean: s[0].map((_, i) => mean(s.map((v) => v[i]))),
+        var: s[0].map((_, i) => variance(s.map((v) => v[i]))),
         mean_norm: mean(norms),
         var_norm: variance(norms),
       };
       // Different random streams, so only up to sampling error
       const e = c.expected;
-      for (let i = 0; i < 2; i++) {
+      assert.equal(got.mean.length, e.mean.length, "number of coordinates");
+      for (let i = 0; i < e.mean.length; i++) {
         const tolMean = 5 * Math.sqrt((e.var[i] + got.var[i]) / c.n) + 1e-12;
         assert.ok(Math.abs(got.mean[i] - e.mean[i]) <= tolMean, `mean[${i}]: got ${got.mean[i]}, expected ${e.mean[i]}`);
         assert.ok(Math.abs(got.var[i] - e.var[i]) <= 0.05 * e.var[i] + 1e-12, `var[${i}]: got ${got.var[i]}, expected ${e.var[i]}`);

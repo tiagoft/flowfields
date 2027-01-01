@@ -37,6 +37,7 @@ const FIELDS = {
   RotationField: () => ({ center: [0, 0] }),
   ExpansionField: () => ({ center: [0, 0] }),
   NoiseField: () => ({ rng: 0 }),
+  PerlinField: () => ({ rng: 0 }),
   FieldSum: () => ({ fields: [new ff.RotationField({ center: [0, 0] })] }),
   FieldMax: () => ({ fields: [new ff.RotationField({ center: [0, 0] })] }),
   FieldSelect: () => ({ fields: [new ff.RotationField({ center: [0, 0] })], rng: 0 }),
@@ -96,6 +97,19 @@ test("MatrixColorField's default sampleSize gives no warning on a small image", 
   assert.deepEqual(warnings(() => new ff.MatrixColorField(FIELDS.MatrixColorField())), []);
   const sent = warnings(() => new ff.MatrixColorField({ ...FIELDS.MatrixColorField(), sampleSize: 7 }));
   assert.equal(sent.length, 1);
+});
+
+test("MatrixColorField warns about options its backend does not use", () => {
+  const sent = (options) => warnings(() => new ff.MatrixColorField({ ...FIELDS.MatrixColorField(), ...options }));
+  for (const options of [{ kernelSize: 0.1 }, { temperature: 0.1 }]) {
+    const [name] = Object.keys(options);
+    const got = sent({ backend: "gmm", ...options });
+    assert.equal(got.length, 1);
+    assert.ok(got[0] instanceof ff.UnusedArgumentWarning);
+    assert.equal(got[0].message, `MatrixColorField ignores ${name} with backend="gmm"`);
+  }
+  assert.equal(sent({ stdScale: 0.5 })[0].message, 'MatrixColorField ignores stdScale with backend="kmeans"');
+  assert.deepEqual(sent({ backend: "gmm", stdScale: 0.5 }), []);
 });
 
 test("choice without replacement and without p gives distinct values in range", () => {

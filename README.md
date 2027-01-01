@@ -40,7 +40,7 @@ pip install git+https://github.com/tiagoft/flowfields.git
 
 ```html
 <script src="https://cdn.jsdelivr.net/npm/p5@2.4.0/lib/p5.min.js"></script>
-<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.4.4/js/flowfields.js"></script>
+<script src="https://cdn.jsdelivr.net/gh/tiagoft/flowfields@v0.6.0/js/flowfields.js"></script>
 ```
 
 Build fields inside `setup()` or later. The [JS README](https://github.com/tiagoft/flowfields/blob/main/js/README.md) shows how
@@ -82,7 +82,7 @@ A vector field maps a 2-D point to a 2-D vector: `F(x) → np.ndarray`.  Most fi
 | `RotationField(center, direction)` | `v(x) = direction · [−rᵧ, rₓ]` where `r = x − center` |
 | `ExpansionField(center, direction)` | `v(x) = direction · (x − center)` |
 | `NoiseField(distribution)` | `v ~ Normal(0, 1)ⁿ` by default, or `v ~ Uniform(−1, 1)ⁿ` with `distribution="uniform"` (fresh sample every call) |
-| `PerlinField(scale)` | `v(x) = [noise₀(x / scale), noise₁(x / scale + ½)]`, two independent [Perlin noises](https://doi.org/10.1145/325165.325247): random but smooth across space, and always the same vector at the same point. Python only for now |
+| `PerlinField(scale)` | `v(x) = [noise₀(x / scale), noise₁(x / scale + ½)]`, two independent [Perlin noises](https://doi.org/10.1145/325165.325247): random but smooth across space, and always the same vector at the same point |
 
 #### Composite fields — combine other fields into a tree
 
@@ -100,7 +100,7 @@ A color field maps a 2-D point to an RGB color: `C(x) → np.ndarray`.
 
 | Class | Behaviour |
 | --- | --- |
-| `MatrixColorField(min_corner, max_corner, data, n_colors, kernel_size, temperature, color_space, ...)` | reduces an image to a palette of `n_colors`, grouping its pixels in RGB or, with `color_space="hsv"` (Python only for now), by hue, saturation and value, then draws color `k` with probability `p_k(x) ∝ exp(z_k(x) / temperature)`, where `z_k(x)` is the fraction of color `k` in a window around `x`. With `backend="gmm"` (Python only for now), fits `n_colors` Gaussians to the colors instead, and draws from the likeliest one for the pixel at `x`, with its standard deviation multiplied by `std_scale` |
+| `MatrixColorField(min_corner, max_corner, data, n_colors, kernel_size, temperature, color_space, ...)` | reduces an image to a palette of `n_colors`, grouping its pixels in RGB or, with `color_space="hsv"`, by hue, saturation and value, then draws color `k` with probability `p_k(x) ∝ exp(z_k(x) / temperature)`, where `z_k(x)` is the fraction of color `k` in a window around `x`. With `backend="gmm"`, fits `n_colors` Gaussians to the colors instead, and draws from the likeliest one for the pixel at `x`, with its standard deviation multiplied by `std_scale` |
 
 In the fields that read a matrix, the first row is at the top of the box (the highest y), so `(0, 0)` is at the bottom left of an image over a box from `(0, 0)`.  `flowfields.utils.open_image` loads an image file as a matrix.
 
