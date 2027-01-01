@@ -149,8 +149,110 @@ def kmeans(
     return centers, labels
 
 
+def gmm(
+    data: np.ndarray,
+    n_components: int,
+    rng: np.random.Generator | int | None = None,
+    max_iter: int = 100,
+    tol: float = 1e-3,
+    sample_size: int | float | None = None,
+    min_variance: float = 1e-6,
+) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Fit a mixture of n_components Gaussians to points
+
+    Starts from the clusters of ``kmeans`` and improves them with the EM
+    algorithm: each point is shared among the Gaussians in proportion to
+    weight * density, and then each Gaussian takes the weight, mean and full
+    covariance of its share of the points.  It stops when the mean
+    log-likelihood of the points changes by less than ``tol``, or after
+    max_iter rounds.  A Gaussian that loses all its points keeps its previous
+    mean and covariance.
+
+    Args:
+        data (np.ndarray): Points with shape (n_points, n_dims)
+        n_components (int): Number of Gaussians, from 1 to the number of
+            points used to fit them
+        rng (np.random.Generator | int | None): Random generator for the
+            sample and for kmeans, or a seed for one.  None takes a fresh
+            seed from the operating system.
+        max_iter (int): Maximum number of rounds
+        tol (float): Smallest change of the mean log-likelihood to go on
+        sample_size (int | float | None): Number of points that fit the
+            mixture, as in kmeans
+        min_variance (float): Added to the variance of each dimension, so
+            that a Gaussian on repeated points is narrow but still valid.
+            The default suits data with values around 1.
+
+    Returns:
+        tuple[np.ndarray, np.ndarray, np.ndarray]: The weights, with shape
+            (n_components,), the means, with shape (n_components, n_dims),
+            and the covariances, with shape (n_components, n_dims, n_dims)
+    """
+    rng = np.random.default_rng(rng)
+    data = np.asarray(data, dtype=float)
+    n_points, n_dims = data.shape
+    n_sample = _sample_count(sample_size, n_points)
+    if n_sample < n_points:
+        data = data[rng.choice(n_points, size=n_sample, replace=False)]
+
+    means, labels = kmeans(data, n_components, rng=rng)
+    weights = np.zeros(n_components)
+    covariances = np.zeros((n_components, n_dims, n_dims))
+    covariances[:] = min_variance * np.eye(n_dims)
+    shares = (labels[:, None] == np.arange(n_components)).astype(float)
+    previous = -np.inf
+    for _ in range(max_iter):
+        # Each Gaussian takes the statistics of its share of the points
+        for k in range(n_components):
+            total = np.sum(shares[:, k])
+            weights[k] = total / n_sample
+            if total > 1e-10:
+                means[k] = shares[:, k] @ data / total
+                centered = data - means[k]
+                covariances[k] = (shares[:, k] * centered.T) @ centered / total
+                covariances[k] += min_variance * np.eye(n_dims)
+
+        # Each point is shared among the Gaussians
+        with np.errstate(divide="ignore"):  # log(0) = -inf: no share
+            joint = np.log(weights) + gaussian_log_densities(data, means, covariances)
+        highest = np.max(joint, axis=1, keepdims=True)
+        shares = np.exp(joint - highest)
+        totals = np.sum(shares, axis=1, keepdims=True)
+        shares /= totals
+        likelihood = np.mean(highest + np.log(totals))
+        if abs(likelihood - previous) < tol:
+            break
+        previous = likelihood
+
+    return weights, means, covariances
+
+
+def gaussian_log_densities(
+    data: np.ndarray, means: np.ndarray, covariances: np.ndarray
+) -> np.ndarray:
+    """Log of the density of each Gaussian at each point
+
+    Args:
+        data (np.ndarray): Points with shape (n_points, n_dims)
+        means (np.ndarray): Means with shape (n_components, n_dims)
+        covariances (np.ndarray): Covariances with shape
+            (n_components, n_dims, n_dims)
+
+    Returns:
+        np.ndarray: Log-densities with shape (n_points, n_components)
+    """
+    n_points, n_dims = data.shape
+    result = np.empty((n_points, len(means)))
+    for k in range(len(means)):
+        factor = np.linalg.cholesky(covariances[k])  # factor @ factor.T
+        z = np.linalg.solve(factor, (data - means[k]).T)
+        log_det = 2 * np.sum(np.log(np.diag(factor)))
+        result[:, k] = -0.5 * (np.sum(z**2, axis=0) + log_det + n_dims * np.log(2 * np.pi))
+    return result
+
+
 def _sample_count(sample_size: int | float | None, n_points: int) -> int:
-    """How many of n_points a kmeans sample_size stands for"""
+    """How many of n_points a kmeans or gmm sample_size stands for"""
     if sample_size is None:
         return n_points
     if isinstance(sample_size, (int, np.integer)) and not isinstance(sample_size, bool):
