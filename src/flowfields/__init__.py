@@ -32,6 +32,7 @@ from flowfields.vector_fields import (
     FieldSum,
     FlowField,
     NoiseField,
+    PerlinField,
     RotationField,
 )
 from flowfields.utils import UnusedArgumentWarning
@@ -61,6 +62,7 @@ __all__ = [
     "RotationField",
     "ExpansionField",
     "NoiseField",
+    "PerlinField",
     "FieldSum",
     "FieldMax",
     "FieldSelect",
