@@ -86,6 +86,67 @@ class TestNoiseField:
             ff.NoiseField(distribution="foo")
 
 
+class TestPerlinField:
+    @pytest.mark.parametrize("x", POINTS)
+    def test_same_point_same_vector(self, x):
+        f = ff.PerlinField(rng=3)
+        first = f(x)
+        f(C)
+        assert np.array_equal(f(x), first)
+        assert np.array_equal(ff.PerlinField(rng=3)(x), first)
+
+    def test_different_seeds_differ(self):
+        assert not np.array_equal(ff.PerlinField(rng=1)(C), ff.PerlinField(rng=2)(C))
+
+    def test_accepts_a_generator(self):
+        rng = np.random.default_rng(0)
+        assert ff.PerlinField(rng=rng).rng is rng
+
+    @pytest.mark.parametrize("x", POINTS)
+    def test_unit_length_by_default(self, x):
+        assert np.linalg.norm(ff.PerlinField(rng=0)(x)) == pytest.approx(1.0)
+
+    def test_smooth_across_cell_borders(self):
+        f = ff.PerlinField(normalize=False, rng=0)
+        h = 1e-6
+        for x in [p(1, 0.3), p(-2, 0.7), p(0.3, 0), p(0.2, -1), p(0.5, 0.2), p(0.2, -1.5)]:
+            for step in (p(h, 0), p(0, h)):
+                before, here, after = f(x - step), f(x), f(x + step)
+                assert before == pytest.approx(after, abs=1e-5)
+                # the slope is the same on both sides of the border
+                assert (here - before) / h == pytest.approx((after - here) / h, abs=1e-3)
+
+    def test_each_coordinate_is_zero_at_its_own_corners(self):
+        f = ff.PerlinField(scale=2.0, normalize=False, rng=0)
+        for col in range(-3, 3):
+            for row in range(-3, 3):
+                corner = p(2 * col, 2 * row)
+                assert f(corner)[0] == 0 and f(corner)[1] != 0
+                assert f(corner + 1)[1] == 0 and f(corner + 1)[0] != 0
+
+    @pytest.mark.parametrize("x", POINTS)
+    def test_scale_stretches_the_field(self, x):
+        small, large = ff.PerlinField(rng=0), ff.PerlinField(scale=4.0, rng=0)
+        assert large(4 * x) == pytest.approx(small(x))
+
+    def test_raw_values_are_centered_and_bounded(self):
+        f = ff.PerlinField(normalize=False, rng=0)
+        points = np.random.default_rng(1).uniform(-100, 100, size=(5000, 2))
+        values = np.array([f(x) for x in points])
+        assert np.all(np.abs(values) <= np.sqrt(0.5))
+        assert values.mean(axis=0) == pytest.approx([0, 0], abs=0.02)
+        assert abs(np.corrcoef(values.T)[0, 1]) < 0.05
+
+    def test_repeats_after_256_cells(self):
+        f = ff.PerlinField(rng=0)
+        assert f(C + 256) == pytest.approx(f(C))
+
+    @pytest.mark.parametrize("scale", [0, -1.0, float("nan")])
+    def test_bad_scale(self, scale):
+        with pytest.raises(ValueError, match="scale above 0"):
+            ff.PerlinField(scale=scale)
+
+
 ROT = ff.RotationField(p(0, 0), normalize=False)
 EXP = ff.ExpansionField(p(1, 0), normalize=False)
 
