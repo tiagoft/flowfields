@@ -89,7 +89,8 @@ LICENSE.
 - [x] `PerlinField`, a Perlin noise field: a noise that is coherent in space,
       unlike `NoiseField`, which draws a new vector at every call. It is
       the classic flow field.
-- [ ] Port `PerlinField` to JS with `/port-js`.
+- [ ] Port `PerlinField` and the `color_space` of `MatrixColorField` to JS
+      with `/port-js`.
 - [ ] Plain functions as fields and weights, such as
       `weights=[lambda x: x[0] ** 2]`, without writing a subclass.
 
