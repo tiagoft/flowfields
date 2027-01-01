@@ -1,7 +1,10 @@
+import colorsys
+
 import numpy as np
 import pytest
 
 import flowfields as ff
+from flowfields.color_fields.matrixcolorfield import _hsv_cylinder_to_rgb, _rgb_to_hsv_cylinder
 from flowfields.utils import kmeans
 
 
@@ -190,6 +193,76 @@ class TestMatrixColorFieldSample:
 
     def test_sampled_palette_still_finds_the_colors(self):
         assert np.allclose(sorted(two_colors(sample_size=0.2).palette.tolist()), sorted([RED, BLUE]))
+
+
+class TestColorSpace:
+    COLORS = np.concatenate([
+        np.random.default_rng(9).uniform(size=(200, 3)),
+        # black, white, gray, and every corner and tie of the RGB cube
+        [[r, g, b] for r in (0, 0.5, 1) for g in (0, 0.5, 1) for b in (0, 0.5, 1)],
+    ])
+
+    def test_matches_colorsys(self):
+        for rgb, point in zip(self.COLORS, _rgb_to_hsv_cylinder(self.COLORS)):
+            h, s, v = colorsys.rgb_to_hsv(*rgb)
+            angle = 2 * np.pi * h
+            assert point == pytest.approx([s * np.cos(angle), s * np.sin(angle), v])
+
+    def test_round_trip(self):
+        assert np.allclose(_hsv_cylinder_to_rgb(_rgb_to_hsv_cylinder(self.COLORS)), self.COLORS)
+
+    def test_rgb_is_the_default(self):
+        image = TestMatrixColorFieldSample.BIG
+        args = dict(n_colors=4, rng=0)
+        a = ff.MatrixColorField(p(0, 0), p(1, 1), image, **args)
+        b = ff.MatrixColorField(p(0, 0), p(1, 1), image, color_space="rgb", **args)
+        centers, _ = kmeans(image.reshape(-1, 3), 4, rng=0, sample_size=10_000)
+        assert a.color_space == "rgb"
+        assert np.array_equal(a.palette, b.palette) and np.array_equal(a.palette, centers)
+
+    def test_hsv_returns_rgb_colors(self):
+        f = two_colors(color_space="hsv", temperature=0.01, rng=0)
+        assert np.allclose(sorted(f.palette.tolist()), sorted([RED, BLUE]))
+        assert f(p(0.2, 0.5)) == pytest.approx(RED)
+        assert f(p(1.8, 0.5)) == pytest.approx(BLUE)
+
+    def test_reds_on_both_sides_of_hue_zero_average_to_red(self):
+        image = np.array([[[1.0, 0.0, 0.1], [1.0, 0.1, 0.0]]])
+        f = ff.MatrixColorField(p(0, 0), p(1, 1), image, n_colors=1, color_space="hsv")
+        r, g, b = f.palette[0]
+        assert r == pytest.approx(1.0)
+        assert g == pytest.approx(b) and g < 0.1
+
+    def test_groups_by_hue_where_rgb_groups_by_brightness(self):
+        reds = [[0.9, 0, 0], [0.45, 0, 0]]
+        greens = [[0, 0.9, 0], [0, 0.45, 0]]
+        image = np.array([reds + greens])
+        f = ff.MatrixColorField(p(0, 0), p(1, 1), image, n_colors=2, color_space="hsv")
+        assert np.allclose(sorted(f.palette.tolist()), [[0, 0.675, 0], [0.675, 0, 0]])
+
+    @pytest.mark.parametrize("dtype", [np.uint8, float])
+    def test_0_to_255_gives_the_same_palette_in_that_range(self, dtype):
+        image = np.random.default_rng(2).integers(0, 256, size=(20, 20, 3)).astype(dtype)
+        args = dict(n_colors=4, color_space="hsv")
+        a = ff.MatrixColorField(p(0, 0), p(1, 1), image, **args)
+        b = ff.MatrixColorField(p(0, 0), p(1, 1), image / 255.0, **args)
+        assert np.allclose(a.palette, b.palette * 255)
+
+    def test_the_image_is_not_changed(self):
+        image = IMAGE.copy()
+        f = ff.MatrixColorField(p(0, 0), p(2, 1), image, n_colors=2, color_space="hsv")
+        assert np.array_equal(image, IMAGE) and np.array_equal(f.data, IMAGE)
+
+    def test_unknown_space(self):
+        with pytest.raises(ValueError, match="Unknown color_space: lab"):
+            two_colors(color_space="lab")
+
+    @pytest.mark.parametrize("bad", [-0.1, 256.0, float("nan")])
+    def test_hsv_needs_a_known_range(self, bad):
+        image = IMAGE.copy()
+        image[0, 0, 0] = bad
+        with pytest.raises(ValueError, match="from 0 to 1 or from 0 to 255"):
+            ff.MatrixColorField(p(0, 0), p(2, 1), image, n_colors=2, color_space="hsv")
 
 
 def test_call_takes_only_the_point():
