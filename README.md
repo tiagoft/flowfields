@@ -100,7 +100,7 @@ A color field maps a 2-D point to an RGB color: `C(x) → np.ndarray`.
 
 | Class | Behaviour |
 | --- | --- |
-| `MatrixColorField(min_corner, max_corner, data, n_colors, kernel_size, temperature, color_space, ...)` | reduces an image to a palette of `n_colors`, grouping its pixels in RGB or, with `color_space="hsv"` (Python only for now), by hue, saturation and value, then draws color `k` with probability `p_k(x) ∝ exp(z_k(x) / temperature)`, where `z_k(x)` is the fraction of color `k` in a window around `x` |
+| `MatrixColorField(min_corner, max_corner, data, n_colors, kernel_size, temperature, color_space, ...)` | reduces an image to a palette of `n_colors`, grouping its pixels in RGB or, with `color_space="hsv"` (Python only for now), by hue, saturation and value, then draws color `k` with probability `p_k(x) ∝ exp(z_k(x) / temperature)`, where `z_k(x)` is the fraction of color `k` in a window around `x`. With `backend="gmm"` (Python only for now), fits `n_colors` Gaussians to the colors instead, and draws from the likeliest one for the pixel at `x`, with its standard deviation multiplied by `std_scale` |
 
 In the fields that read a matrix, the first row is at the top of the box (the highest y), so `(0, 0)` is at the bottom left of an image over a box from `(0, 0)`.  `flowfields.utils.open_image` loads an image file as a matrix.
 
