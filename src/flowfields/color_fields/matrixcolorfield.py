@@ -20,6 +20,16 @@ class MatrixColorField(ColorField):
     ``MatrixField``, the first row of the matrix is at the top of the box (the
     highest y), and swapping the corners changes nothing.
 
+    With ``color_space="hsv"``, k-means compares and averages the colors by
+    hue, saturation and value.  The hue is an angle, so 359° and 1° must be
+    neighbours: each color becomes the point
+
+        (s * cos(h), s * sin(h), v)
+
+    of the HSV cylinder, where grays (s = 0) are together on the axis whatever
+    their hue.  The image and the colors that the field returns are in RGB in
+    both cases.
+
     Args:
         min_corner: One corner of the bounding box.
         max_corner: The opposite corner of the bounding box.
@@ -41,6 +51,9 @@ class MatrixColorField(ColorField):
             nearest palette color.  A number larger than the image warns and
             uses all the pixels, except for the default, which uses all the
             pixels of a small image without a warning.
+        color_space: Space where k-means groups the colors, either ``"rgb"``
+            or ``"hsv"``.  ``"hsv"`` needs colors from 0 to 1 or from 0 to
+            255: they are read as 0 to 255 if any value is above 1.
     """
 
     DEFAULT_SAMPLE_SIZE = 10_000
@@ -56,6 +69,7 @@ class MatrixColorField(ColorField):
         temperature: float = 1.0,
         rng: np.random.Generator | int | None = None,
         sample_size: int | float | None = DEFAULT_SAMPLE_SIZE,
+        color_space: str = "rgb",
         **kwargs,
     ):
         warn_unused_arguments(self, kwargs)
@@ -70,24 +84,37 @@ class MatrixColorField(ColorField):
         if not temperature >= 0:
             raise ValueError(
                 f"temperature must be 0 or more, got {temperature}")
+        if color_space not in ("rgb", "hsv"):
+            raise ValueError(f"Unknown color_space: {color_space}")
         self.n_colors = n_colors
         self.random_state = random_state
         self.kernel_size = kernel_size
         self.temperature = temperature
         self.rng = np.random.default_rng(rng)
         self.sample_size = sample_size
+        self.color_space = color_space
 
         # The palette: the n_colors centers of the image's pixels, and the
         # palette color of every pixel
         h, w, _ = self.data.shape
         if sample_size == self.DEFAULT_SAMPLE_SIZE and h * w <= sample_size:
             sample_size = None
-        self.palette, labels = kmeans(
-            self.data.reshape(-1, 3),
+        pixels = self.data.reshape(-1, 3)
+        if color_space == "hsv":
+            if not (np.min(pixels) >= 0 and np.max(pixels) <= 255):
+                raise ValueError(
+                    'color_space="hsv" needs colors from 0 to 1 or from 0 to 255')
+            white = 255.0 if np.max(pixels) > 1 else 1.0
+            pixels = _rgb_to_hsv_cylinder(pixels / white)
+        centers, labels = kmeans(
+            pixels,
             self.n_colors,
             rng=self.random_state,
             sample_size=sample_size,
         )
+        if color_space == "hsv":
+            centers = _hsv_cylinder_to_rgb(centers) * white
+        self.palette = centers
         labels = labels.reshape(h, w)
 
         # One integral image (2D prefix sum) per palette color, so windowed
@@ -145,3 +172,31 @@ class MatrixColorField(ColorField):
         probs = self.get_probs(x)
         sample = self.rng.choice(self.n_colors, p=probs.flatten())
         return self.palette[sample]
+
+
+def _rgb_to_hsv_cylinder(colors: np.ndarray) -> np.ndarray:
+    """RGB colors in [0, 1], one per row, as points (s cos h, s sin h, v)"""
+    r, g, b = colors.T
+    value = np.max(colors, axis=1)
+    chroma = value - np.min(colors, axis=1)
+    # Grays have chroma 0 and black has value 0: dividing by 1 keeps their
+    # hue and saturation at 0
+    safe_chroma = np.where(chroma > 0, chroma, 1.0)
+    saturation = chroma / np.where(value > 0, value, 1.0)
+    sector = np.where(  # the hue, from 0 to 6 around the circle
+        value == r, (g - b) / safe_chroma,
+        np.where(value == g, (b - r) / safe_chroma + 2, (r - g) / safe_chroma + 4))
+    hue = sector * np.pi / 3
+    return np.stack([saturation * np.cos(hue), saturation * np.sin(hue), value], axis=1)
+
+
+def _hsv_cylinder_to_rgb(points: np.ndarray) -> np.ndarray:
+    """Inverse of _rgb_to_hsv_cylinder"""
+    px, py, value = points.T
+    saturation = np.minimum(np.hypot(px, py), 1.0)
+    sector = np.arctan2(py, px) * 3 / np.pi
+    channels = []
+    for offset in (5, 3, 1):  # red, green, blue
+        k = (offset + sector) % 6
+        channels.append(value * (1 - saturation * np.clip(np.minimum(k, 4 - k), 0, 1)))
+    return np.stack(channels, axis=1)
