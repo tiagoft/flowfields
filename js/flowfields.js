@@ -3,7 +3,7 @@
 // GENERATED from src/flowfields by the port-js skill (.claude/skills/port-js).
 // Do not edit by hand: change the Python code and run /port-js again.
 //
-// source-commit: 0a971ae
+// source-commit: a6cb481
 //
 // Not ported yet:     (nothing)
 // Python-only:        utils.open_image (use imageToMatrix), MatrixField.plot_figure
@@ -102,6 +102,11 @@
         low = 0;
       }
       return low + Math.floor(this.random() * (high - low));
+    }
+
+    /** The integers of range(n) in a random order. */
+    permutation(n) {
+      return this.choice(n, { size: n, replace: false });
     }
 
     /**
@@ -251,7 +256,7 @@
     return [centers, fit === data ? labels : _nearestCenter(data, centers)];
   }
 
-  /** How many of nPoints a kmeans sampleSize stands for. */
+  /** How many of nPoints a kmeans or gmm sampleSize stands for. */
   function _sampleCount(sampleSize, nPoints) {
     if (sampleSize === null || sampleSize === undefined) return nPoints;
     if (typeof sampleSize !== "number" || !(sampleSize > 0)) {
@@ -324,6 +329,136 @@
     }
 
     return [centers, labels];
+  }
+
+  /**
+   * Fits a mixture of Gaussians with EM, starting from the clusters of kmeans.
+   * data is an array of points (arrays of numbers), and sampleSize works as in
+   * kmeans. Returns [weights, means, covariances].
+   */
+  function gmm(data, nComponents, rng = null, maxIter = 100, tol = 1e-3, sampleSize = null, minVariance = 1e-6) {
+    rng = defaultRng(rng);
+    const nSample = _sampleCount(sampleSize, data.length);
+    if (nSample < data.length) {
+      data = rng.choice(data.length, { size: nSample, replace: false }).map((i) => data[i]);
+    }
+    const nDims = data[0].length;
+
+    const [means, labels] = kmeans(data, nComponents, rng);
+    const weights = new Array(nComponents).fill(0);
+    const covariances = means.map(() => _scaledIdentity(nDims, minVariance));
+    // shares[k][i]: how much of point i belongs to Gaussian k
+    let shares = means.map((_, k) => Float64Array.from(labels, (label) => (label === k ? 1 : 0)));
+    let previous = -Infinity;
+    for (let iter = 0; iter < maxIter; iter++) {
+      // Each Gaussian takes the statistics of its share of the points
+      for (let k = 0; k < nComponents; k++) {
+        const share = shares[k];
+        let total = 0;
+        for (let i = 0; i < nSample; i++) total += share[i];
+        weights[k] = total / nSample;
+        if (!(total > 1e-10)) continue;
+
+        const mean = new Array(nDims).fill(0);
+        for (let i = 0; i < nSample; i++) {
+          for (let d = 0; d < nDims; d++) mean[d] += share[i] * data[i][d];
+        }
+        for (let d = 0; d < nDims; d++) mean[d] /= total;
+
+        const covariance = _scaledIdentity(nDims, 0);
+        for (let i = 0; i < nSample; i++) {
+          for (let r = 0; r < nDims; r++) {
+            const t = share[i] * (data[i][r] - mean[r]);
+            for (let c = 0; c <= r; c++) covariance[r][c] += t * (data[i][c] - mean[c]);
+          }
+        }
+        for (let r = 0; r < nDims; r++) {
+          for (let c = 0; c <= r; c++) {
+            covariance[r][c] /= total;
+            covariance[c][r] = covariance[r][c];
+          }
+          covariance[r][r] += minVariance;
+        }
+        means[k] = mean;
+        covariances[k] = covariance;
+      }
+
+      // Each point is shared among the Gaussians
+      shares = means.map((mean, k) => _logDensities(data, mean, covariances[k]));
+      const logWeights = weights.map(Math.log); // log(0) = -Infinity: no share
+      let likelihood = 0;
+      for (let i = 0; i < nSample; i++) {
+        let highest = -Infinity;
+        for (let k = 0; k < nComponents; k++) {
+          shares[k][i] += logWeights[k];
+          highest = Math.max(highest, shares[k][i]);
+        }
+        let total = 0;
+        for (let k = 0; k < nComponents; k++) {
+          shares[k][i] = Math.exp(shares[k][i] - highest);
+          total += shares[k][i];
+        }
+        for (let k = 0; k < nComponents; k++) shares[k][i] /= total;
+        likelihood += highest + Math.log(total);
+      }
+      likelihood /= nSample;
+      if (Math.abs(likelihood - previous) < tol) break;
+      previous = likelihood;
+    }
+
+    return [weights, means, covariances];
+  }
+
+  /** Log of the density of each Gaussian at each point: result[point][gaussian]. */
+  function gaussianLogDensities(data, means, covariances) {
+    const columns = means.map((mean, k) => _logDensities(data, mean, covariances[k]));
+    return data.map((_, i) => columns.map((column) => column[i]));
+  }
+
+  /** Log of the density of one Gaussian at each point. */
+  function _logDensities(data, mean, covariance) {
+    const nDims = mean.length;
+    const factor = _cholesky(covariance);
+    let constant = nDims * Math.log(2 * Math.PI);
+    for (let d = 0; d < nDims; d++) constant += 2 * Math.log(factor[d][d]);
+    const result = new Float64Array(data.length);
+    const z = new Float64Array(nDims);
+    for (let i = 0; i < data.length; i++) {
+      // Solves factor * z = point - mean, from the first row down
+      let sum = constant;
+      for (let r = 0; r < nDims; r++) {
+        let t = data[i][r] - mean[r];
+        for (let c = 0; c < r; c++) t -= factor[r][c] * z[c];
+        z[r] = t / factor[r][r];
+        sum += z[r] * z[r];
+      }
+      result[i] = -0.5 * sum;
+    }
+    return result;
+  }
+
+  /** Lower triangular L with L * transpose(L) = matrix, like np.linalg.cholesky. */
+  function _cholesky(matrix) {
+    const n = matrix.length;
+    const factor = _scaledIdentity(n, 0);
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c <= r; c++) {
+        let t = matrix[r][c];
+        for (let d = 0; d < c; d++) t -= factor[r][d] * factor[c][d];
+        if (r !== c) {
+          factor[r][c] = t / factor[c][c];
+        } else {
+          if (!(t > 0)) throw new Error("Matrix is not positive definite");
+          factor[r][r] = Math.sqrt(t);
+        }
+      }
+    }
+    return factor;
+  }
+
+  /** value * np.eye(n), as an array of rows. */
+  function _scaledIdentity(n, value) {
+    return Array.from({ length: n }, (_, r) => Array.from({ length: n }, (__, c) => (r === c ? value : 0)));
   }
 
   /** Normalize a vector. A zero vector is returned unchanged. */
@@ -666,6 +801,70 @@
   }
 
   // ---------------------------------------------------------------------------
+  // src/flowfields/vector_fields/perlin.py
+  // ---------------------------------------------------------------------------
+
+  const TABLE_SIZE = 256;
+
+  /**
+   * v(x) = [noise_0(x / scale), noise_1(x / scale + 1/2)], two Perlin noises.
+   * Ken Perlin, "An Image Synthesizer", 1985, https://doi.org/10.1145/325165.325247
+   * and "Improving Noise", 2002, https://doi.org/10.1145/566654.566636
+   */
+  class PerlinField extends FlowField {
+    constructor({ scale = 1.0, normalize = true, rng, ...rest } = {}) {
+      super();
+      warnUnusedArguments(this, rest);
+      if (!(scale > 0)) throw new Error(`PerlinField needs a scale above 0, got ${scale}`);
+      this.scale = scale;
+      this.normalize = normalize;
+      this.rng = defaultRng(rng);
+      // One table of each kind for each coordinate of the output
+      this.permutations = [0, 1].map(() => this.rng.permutation(TABLE_SIZE));
+      this.angles = [0, 1].map(() =>
+        Array.from({ length: TABLE_SIZE }, () => this.rng.uniform(0.0, 2 * Math.PI)));
+    }
+
+    at(x) {
+      const px = x.x / this.scale;
+      const py = x.y / this.scale;
+      let v = vec(this._noise(0, px, py), this._noise(1, px + 0.5, py + 0.5));
+      if (this.normalize) v = normalizeVector(v);
+      return v;
+    }
+
+    /** Perlin noise number k at the point (px, py) of the grid. */
+    _noise(k, px, py) {
+      const col = Math.floor(px);
+      const row = Math.floor(py);
+      const dx = px - col;
+      const dy = py - row;
+      const mix = (a, b, t) => a * (1 - t) + b * t; // lerp() is for vectors
+      const u = this._fade(dx);
+      const bottom = mix(this._corner(k, col, row, dx, dy),
+        this._corner(k, col + 1, row, dx - 1, dy), u);
+      const top = mix(this._corner(k, col, row + 1, dx, dy - 1),
+        this._corner(k, col + 1, row + 1, dx - 1, dy - 1), u);
+      return mix(bottom, top, this._fade(dy));
+    }
+
+    /** Dot product of the gradient at a corner and the offset from it. */
+    _corner(k, col, row, dx, dy) {
+      // Never negative, like Python's %
+      const wrap = (i) => ((i % TABLE_SIZE) + TABLE_SIZE) % TABLE_SIZE;
+      const permutation = this.permutations[k];
+      const index = permutation[wrap(permutation[wrap(col)] + row)];
+      const angle = this.angles[k][index];
+      return Math.cos(angle) * dx + Math.sin(angle) * dy;
+    }
+
+    /** 6t^5 - 15t^4 + 10t^3 */
+    _fade(t) {
+      return t * t * t * (t * (6 * t - 15) + 10);
+    }
+  }
+
+  // ---------------------------------------------------------------------------
   // src/flowfields/vector_fields/sum.py
   // ---------------------------------------------------------------------------
 
@@ -834,14 +1033,20 @@
   // ---------------------------------------------------------------------------
 
   /**
-   * p_k(x) ∝ exp(z_k(x) / temperature), z_k(x) = fraction of the window's
-   * pixels in palette color k. data is an array of rows of [r, g, b], as from
+   * backend "kmeans": p_k(x) ∝ exp(z_k(x) / temperature), z_k(x) = fraction of
+   * the window's pixels in palette color k.
+   * backend "gmm": color ~ Normal(mean_k, stdScale^2 * cov_k), where k is the
+   * Gaussian with the highest likelihood for the pixel at x. stdScale can be
+   * changed at any time.
+   * colorSpace ("rgb" or "hsv") is where the colors are grouped; the image and
+   * the returned colors are always RGB. data is an array of rows of [r, g, b], as from
    * imageToMatrix(img, "RGB"); the first row is at the top of the box (highest y).
    */
   class MatrixColorField extends ColorField {
     constructor({
       minCorner, maxCorner, data, nColors, randomState = 0, kernelSize = 0.05,
       temperature = 1.0, rng, sampleSize = MatrixColorField.DEFAULT_SAMPLE_SIZE,
+      colorSpace = "rgb", backend = "kmeans", stdScale = 1.0,
       ...rest
     }) {
       super();
@@ -855,6 +1060,17 @@
         throw new Error("MatrixColorField needs an array of rows of [r, g, b] colors");
       }
       if (!(temperature >= 0)) throw new Error(`temperature must be 0 or more, got ${temperature}`);
+      if (!["rgb", "hsv"].includes(colorSpace)) throw new Error(`Unknown color_space: ${colorSpace}`);
+      if (!["kmeans", "gmm"].includes(backend)) throw new Error(`Unknown backend: ${backend}`);
+      if (!(stdScale >= 0)) throw new Error(`std_scale must be 0 or more, got ${stdScale}`);
+      const unused = backend === "gmm"
+        ? { kernelSize: kernelSize !== 0.05, temperature: temperature !== 1.0 }
+        : { stdScale: stdScale !== 1.0 };
+      for (const [name, changed] of Object.entries(unused)) {
+        if (changed && warningSettings.unusedArguments) {
+          console.warn(new UnusedArgumentWarning(`MatrixColorField ignores ${name} with backend="${backend}"`));
+        }
+      }
       this.data = data;
       this.nColors = nColors;
       this.randomState = randomState;
@@ -862,20 +1078,60 @@
       this.temperature = temperature;
       this.rng = defaultRng(rng);
       this.sampleSize = sampleSize;
+      this.colorSpace = colorSpace;
+      this.backend = backend;
+      this.stdScale = stdScale;
 
-      // The palette: the nColors centers of the image's pixels, and the
-      // palette color of every pixel. The default uses all the pixels of a
-      // small image without a warning.
+      // The default sampleSize uses all the pixels of a small image without a
+      // warning
       const h = data.length;
       const w = data[0].length;
       if (sampleSize === MatrixColorField.DEFAULT_SAMPLE_SIZE && h * w <= sampleSize) sampleSize = null;
-      const [palette, labels] = kmeans(data.flat(), nColors, this.randomState, 100, 1e-4, sampleSize);
-      this.palette = palette;
+      this._h = h;
+      this._w = w;
+      let pixels = data.flat();
+      this._white = 1.0; // the highest value of a channel, where it matters
+      if (colorSpace === "hsv" || backend === "gmm") {
+        let highest = 0;
+        for (const pixel of pixels) {
+          for (const v of pixel) {
+            if (!(v >= 0 && v <= 255)) {
+              throw new Error('color_space="hsv" and backend="gmm" need colors from 0 to 1 or from 0 to 255');
+            }
+            highest = Math.max(highest, v);
+          }
+        }
+        this._white = highest > 1 ? 255.0 : 1.0;
+        pixels = pixels.map((pixel) => Array.from(pixel, (v) => v / this._white));
+      }
+      if (colorSpace === "hsv") pixels = pixels.map(_rgbToHsvCylinder);
+
+      if (backend === "gmm") {
+        const [, means, covariances] = gmm(pixels, nColors, this.randomState, 100, 1e-3, sampleSize);
+        this.means = means;
+        this.palette = means.map((mean) => this._toRgb(mean));
+        // The Gaussian of every pixel, and the matrices that turn independent
+        // normal draws into draws from each Gaussian
+        const densities = means.map((mean, k) => _logDensities(pixels, mean, covariances[k]));
+        this.labels = Array.from({ length: h }, (_, r) => Array.from({ length: w }, (__, c) => {
+          const i = r * w + c;
+          let best = 0;
+          for (let k = 1; k < nColors; k++) if (densities[k][i] > densities[best][i]) best = k;
+          return best;
+        }));
+        this.factors = covariances.map(_cholesky);
+        return;
+      }
+
+      // The palette: the nColors centers of the image's pixels, and the
+      // palette color of every pixel
+      const [centers, labels] = kmeans(pixels, nColors, this.randomState, 100, 1e-4, sampleSize);
+      this.palette = colorSpace === "hsv"
+        ? centers.map((center) => _hsvCylinderToRgb(center).map((v) => v * this._white))
+        : centers;
 
       // One integral image (2D prefix sum) per palette color, so windowed
       // pixel counts can be looked up in O(1) on every getProbs call.
-      this._h = h;
-      this._w = w;
       this.integralImages = [];
       for (let k = 0; k < nColors; k++) {
         const ii = new Int32Array((h + 1) * (w + 1));
@@ -890,15 +1146,34 @@
       }
     }
 
-    /** Probability of each palette color at x; points outside use the nearest point inside. */
-    getProbs(x) {
+    /** [row, column] of the pixel at x; points outside use the nearest point inside. */
+    _pixel(x) {
       const tx = clamp((x.x - this.minCorner.x) / (this.maxCorner.x - this.minCorner.x), 0.0, 1.0);
       const ty = clamp((x.y - this.minCorner.y) / (this.maxCorner.y - this.minCorner.y), 0.0, 1.0);
+      // Rows grow downward and y grows upward, as in MatrixField
+      return [Math.trunc((1.0 - ty) * (this._h - 1)), Math.trunc(tx * (this._w - 1))];
+    }
+
+    /** RGB color, in the range of the image, of a point of the mixture's space. */
+    _toRgb(point) {
+      if (this.colorSpace === "hsv") {
+        // Only the value: the conversion limits the saturation
+        point = _hsvCylinderToRgb([point[0], point[1], clamp(point[2], 0.0, 1.0)]);
+      }
+      return point.map((v) => clamp(v, 0.0, 1.0) * this._white);
+    }
+
+    /**
+     * Probability of each palette color at x. With backend "gmm", 1 for the
+     * Gaussian of the pixel at x and 0 for the others.
+     */
+    getProbs(x) {
+      const [centerY, centerX] = this._pixel(x);
+      if (this.backend === "gmm") {
+        return this.means.map((_, k) => (k === this.labels[centerY][centerX] ? 1.0 : 0.0));
+      }
 
       const h = this._h, w = this._w;
-      const centerX = Math.trunc(tx * (w - 1));
-      // Rows grow downward and y grows upward, as in MatrixField
-      const centerY = Math.trunc((1.0 - ty) * (h - 1));
       const halfK = Math.trunc(this.kernelSize * Math.max(w, h) / 2);
       const xMin = Math.max(centerX - halfK, 0);
       const xMax = Math.min(centerX + halfK + 1, w);
@@ -921,14 +1196,45 @@
       return probs;
     }
 
-    /** Draws a palette color for x and returns it as [r, g, b]. */
+    /** Draws a color for x and returns it as [r, g, b]. */
     at(x) {
+      if (this.backend === "gmm") {
+        const [row, col] = this._pixel(x);
+        const k = this.labels[row][col];
+        const z = [this.rng.normal(), this.rng.normal(), this.rng.normal()];
+        return this._toRgb(this.means[k].map((m, r) =>
+          m + this.stdScale * this.factors[k][r].reduce((sum, f, c) => sum + f * z[c], 0)));
+      }
       const probs = this.getProbs(x);
       const sample = this.rng.choice(this.nColors, { p: probs });
       return this.palette[sample].slice();
     }
   }
   MatrixColorField.DEFAULT_SAMPLE_SIZE = 10000;
+
+  /** An RGB color in [0, 1] as the point [s cos h, s sin h, v]. */
+  function _rgbToHsvCylinder([r, g, b]) {
+    const value = Math.max(r, g, b);
+    const chroma = value - Math.min(r, g, b);
+    if (chroma === 0) return [0, 0, value]; // grays, including black
+    const saturation = chroma / value;
+    let sector; // the hue, from 0 to 6 around the circle
+    if (value === r) sector = (g - b) / chroma;
+    else if (value === g) sector = (b - r) / chroma + 2;
+    else sector = (r - g) / chroma + 4;
+    const hue = sector * Math.PI / 3;
+    return [saturation * Math.cos(hue), saturation * Math.sin(hue), value];
+  }
+
+  /** Inverse of _rgbToHsvCylinder. */
+  function _hsvCylinderToRgb([px, py, value]) {
+    const saturation = Math.min(Math.hypot(px, py), 1.0);
+    const sector = Math.atan2(py, px) * 3 / Math.PI;
+    return [5, 3, 1].map((offset) => { // red, green, blue
+      const k = (offset + sector + 6) % 6;
+      return value * (1 - saturation * clamp(Math.min(k, 4 - k), 0, 1));
+    });
+  }
 
   // ---------------------------------------------------------------------------
   // p5 extras (no Python counterpart)
@@ -967,14 +1273,15 @@
     Generator, defaultRng,
     // utils
     normalizeVector, clampVector, lerp, clamp, cartesianToPolar,
-    polarToCartesian, rotateVector, quantizeVector, kmeans,
+    polarToCartesian, rotateVector, quantizeVector, kmeans, gmm,
+    gaussianLogDensities,
     UnusedArgumentWarning, warnUnusedArguments, warnings: warningSettings,
     // scalar fields
     ScalarField, ConstantField, GaussianField, BoxField, MatrixField,
     KernelProbabilisticMatrixField,
     // vector fields
-    FlowField, RotationField, ExpansionField, NoiseField, FieldSum, FieldMax,
-    FieldSelect,
+    FlowField, RotationField, ExpansionField, NoiseField, PerlinField,
+    FieldSum, FieldMax, FieldSelect,
     // color fields
     ColorField, MatrixColorField,
     // p5 extras
