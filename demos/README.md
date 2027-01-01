@@ -161,6 +161,10 @@ As in `MatrixField`, the first row of the image is at the **top** of the box (th
 
 ![The image redrawn with points, with 4 and 16 colors and a high temperature](outputs/12-matrix_color_field.png)
 
+`color_space` sets where k-means groups the colors: `"rgb"`, the default, or `"hsv"`, which compares them by hue, saturation and value. The field returns RGB colors in both cases. Each strip below shows the palette:
+
+![The image redrawn with 6 colors found in RGB and in HSV](outputs/12-matrix_color_field_color_space.png)
+
 ## Vector utilities
 
 Functions from `flowfields.utils` that modify a vector. The demos apply them to each step of a line.
