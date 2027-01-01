@@ -5,7 +5,7 @@ import pytest
 
 import flowfields as ff
 from flowfields.color_fields.matrixcolorfield import _hsv_cylinder_to_rgb, _rgb_to_hsv_cylinder
-from flowfields.utils import kmeans
+from flowfields.utils import gaussian_log_densities, gmm, kmeans
 
 
 def p(x, y):
@@ -263,6 +263,120 @@ class TestColorSpace:
         image[0, 0, 0] = bad
         with pytest.raises(ValueError, match="from 0 to 1 or from 0 to 255"):
             ff.MatrixColorField(p(0, 0), p(2, 1), image, n_colors=2, color_space="hsv")
+
+
+class TestGmm:
+    MEANS = np.array([[0.2, 0.2, 0.2], [0.8, 0.5, 0.3]])
+    COVARIANCES = np.array([
+        [[4e-3, 2e-3, 0], [2e-3, 3e-3, 0], [0, 0, 1e-3]],
+        [[1e-3, 0, -5e-4], [0, 2e-3, 0], [-5e-4, 0, 1e-3]],
+    ])
+
+    def test_log_density(self):
+        x = np.array([[0.3, 0.1, 0.2]])
+        for mean, cov in zip(self.MEANS, self.COVARIANCES):
+            d = x[0] - mean
+            density = np.exp(-d @ np.linalg.inv(cov) @ d / 2) / np.sqrt((2 * np.pi)**3 * np.linalg.det(cov))
+            assert np.exp(gaussian_log_densities(x, mean[None], cov[None]))[0, 0] == pytest.approx(density)
+
+    def test_one_component_has_the_mean_and_covariance(self):
+        data = np.random.default_rng(0).uniform(size=(50, 3))
+        weights, means, covariances = gmm(data, 1, rng=0, min_variance=0.0)
+        assert weights == pytest.approx([1.0])
+        assert means[0] == pytest.approx(data.mean(axis=0))
+        assert np.allclose(covariances[0], np.cov(data.T, bias=True))
+
+    def test_recovers_a_mixture(self):
+        rng = np.random.default_rng(1)
+        data = np.concatenate([rng.multivariate_normal(m, c, size=n)
+                               for m, c, n in zip(self.MEANS, self.COVARIANCES, (6000, 2000))])
+        weights, means, covariances = gmm(data, 2, rng=0)
+        order = np.argsort(means[:, 0])
+        assert weights[order] == pytest.approx([0.75, 0.25], abs=0.01)
+        assert np.allclose(means[order], self.MEANS, atol=0.01)
+        assert np.allclose(covariances[order], self.COVARIANCES, atol=4e-4)
+
+    def test_repeated_points_stay_finite(self):
+        data = np.array([[0, 0, 0]] * 10 + [[1, 1, 1]] * 10, dtype=float)
+        for result in gmm(data, 4, rng=0):
+            assert np.all(np.isfinite(result))
+
+    def test_same_seed_same_result_with_a_sample(self):
+        data = np.random.default_rng(5).uniform(size=(300, 3))
+        for a, b in zip(gmm(data, 3, rng=9, sample_size=100), gmm(data, 3, rng=9, sample_size=100)):
+            assert np.array_equal(a, b)
+
+
+@pytest.mark.parametrize("space", ["rgb", "hsv"])
+class TestGmmBackend:
+    # IMAGE with some noise, so that the Gaussians have a width
+    NOISY = np.clip(IMAGE + np.random.default_rng(7).normal(scale=0.03, size=IMAGE.shape), 0, 1)
+
+    def field(self, space, image=NOISY, **kwargs):
+        return ff.MatrixColorField(p(0, 0), p(2, 1), image, n_colors=2, backend="gmm",
+                                   color_space=space, rng=0, **kwargs)
+
+    def test_scale_zero_gives_the_mean_of_the_local_gaussian(self, space):
+        f = self.field(space, std_scale=0)
+        for x, color in [(p(0.2, 0.5), RED), (p(1.8, 0.5), BLUE)]:
+            assert f(x) == pytest.approx(color, abs=0.03)
+            assert np.array_equal(f(x), f.palette[np.argmax(f.get_probs(x))])
+
+    def test_scale_changes_the_spread_at_runtime(self, space):
+        f = self.field(space)
+        spread = []
+        for scale in (0.5, 1.0, 2.0):
+            f.std_scale = scale
+            spread.append(np.std([f(p(1.8, 0.5)) for _ in range(3000)], axis=0)[1])
+        assert spread == pytest.approx([0.015, 0.03, 0.06], rel=0.15)
+
+    def test_the_likeliest_gaussian_is_chosen(self, space):
+        f = self.field(space)
+        assert f.get_probs(p(0.2, 0.5)).sum() == 1
+        assert len(set(f.labels[:, :20].ravel())) == len(set(f.labels[:, 20:].ravel())) == 1
+        assert f.labels[0, 0] != f.labels[0, -1]
+
+    def test_colors_stay_valid_at_a_high_scale(self, space):
+        f = self.field(space, std_scale=50)
+        colors = np.array([f(p(0.2, 0.5)) for _ in range(300)])
+        assert colors.min() >= 0 and colors.max() <= 1
+
+    def test_0_to_255(self, space):
+        image = np.round(self.NOISY * 255).astype(np.uint8)
+        a, b = self.field(space, image), self.field(space, image / 255.0)
+        assert np.allclose(a.palette, b.palette * 255)
+        assert np.allclose(a(p(0.2, 0.5)), b(p(0.2, 0.5)) * 255)
+
+    def test_same_seed_same_draws(self, space):
+        a, b = self.field(space), self.field(space)
+        for _ in range(10):
+            assert np.array_equal(a(p(0.2, 0.5)), b(p(0.2, 0.5)))
+
+    def test_flat_image(self, space):
+        f = self.field(space, np.full((5, 5, 3), 0.5))
+        assert f(p(1, 0.5)) == pytest.approx([0.5] * 3, abs=0.02)
+
+    @pytest.mark.parametrize("name, value", [("kernel_size", 0.1), ("temperature", 0.1)])
+    def test_kmeans_arguments_warn(self, space, name, value):
+        with pytest.warns(ff.UnusedArgumentWarning, match=f'ignores {name} with backend="gmm"'):
+            self.field(space, **{name: value})
+
+
+def test_std_scale_warns_with_kmeans():
+    with pytest.warns(ff.UnusedArgumentWarning, match='ignores std_scale with backend="kmeans"') as record:
+        ff.MatrixColorField(p(0, 0), p(2, 1), IMAGE, n_colors=2, std_scale=0.5)
+    assert record[0].filename == __file__
+
+
+def test_unknown_backend():
+    with pytest.raises(ValueError, match="Unknown backend: foo"):
+        two_colors(backend="foo")
+
+
+@pytest.mark.parametrize("scale", [-1.0, float("nan")])
+def test_invalid_std_scale(scale):
+    with pytest.raises(ValueError, match="std_scale"):
+        two_colors(std_scale=scale)
 
 
 def test_call_takes_only_the_point():
