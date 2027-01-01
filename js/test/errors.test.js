@@ -101,3 +101,36 @@ test("typed arrays still work as rows and colors", () => {
   const color = new ff.MatrixColorField({ ...box, data: typed, nColors: 2, rng: 0 });
   assert.equal(color.at(v(0.5, 0.5)).length, 3);
 });
+
+test("PerlinField needs a scale above 0", () => {
+  for (const scale of [0, -1, NaN]) throws(() => new ff.PerlinField({ scale }), /scale above 0/);
+});
+
+test("MatrixColorField checks its color space, backend and stdScale", () => {
+  const make = (options) => () => new ff.MatrixColorField({ ...box, data: COLOR, nColors: 2, ...options });
+  throws(make({ colorSpace: "lab" }), /Unknown color_space: lab/);
+  throws(make({ backend: "foo" }), /Unknown backend: foo/);
+  for (const stdScale of [-1, NaN]) throws(make({ backend: "gmm", stdScale }), /std_scale must be 0 or more/);
+  for (const bad of [-0.1, 256, NaN]) {
+    const data = [[[bad, 0, 0], [1, 0, 0]]];
+    for (const options of [{ colorSpace: "hsv" }, { backend: "gmm" }]) {
+      throws(make({ data, ...options }), /from 0 to 1 or from 0 to 255/);
+    }
+  }
+});
+
+test("stdScale changes the draws at any time, and repeated colors give no NaN", () => {
+  const f = new ff.MatrixColorField({ ...box, data: COLOR, nColors: 6, backend: "gmm", rng: 0 });
+  const x = v(0.5, 0.5);
+  f.stdScale = 0;
+  const mean = JSON.stringify(f.at(x));
+  assert.ok(f.palette.some((p) => JSON.stringify(p) === mean));
+  f.stdScale = 1000;
+  for (let i = 0; i < 100; i++) assert.ok(f.at(x).every((c) => c >= 0 && c <= 1));
+  assert.notEqual(JSON.stringify(f.at(x)), mean);
+  const flat = [[[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]], [[0.5, 0.5, 0.5], [0.5, 0.5, 0.5]]];
+  for (const colorSpace of ["rgb", "hsv"]) {
+    const g = new ff.MatrixColorField({ ...box, data: flat, nColors: 3, backend: "gmm", colorSpace, rng: 0 });
+    assert.ok(g.at(x).every((c) => Math.abs(c - 0.5) < 0.05));
+  }
+});

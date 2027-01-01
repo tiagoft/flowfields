@@ -18,6 +18,11 @@ Case kinds:
     "kmeans": ``utils.kmeans`` on data whose clusters do not depend on the
         random first centers.  The order of the clusters does, so the
         centers are sorted and the labels renumbered by first appearance.
+    "gmm": ``utils.gmm`` on groups of points far enough apart for the same
+        reason, with the Gaussians sorted by mean.
+    "perlin": ``PerlinField`` with the random tables of the Python field,
+        which the JS test copies into its own field, so that the values can be
+        compared.
     "color_probs": ``MatrixColorField.get_probs`` at each of ``points``, as
         [r, g, b, probability] for each palette color, sorted by color, since
         the palette order depends on the random first centers.
@@ -173,6 +178,11 @@ UTIL_CASES = (
     + [("polar_to_cartesian", [r, a]) for r, a in ((1.0, 0.0), (2.0, 2.5), (0.5, -1.0))]
     + [("rotate_vector", [v, a]) for v in VECTORS for a in (0.3, -2.0)]
     + [("quantize_vector", [v, n]) for v in VECTORS for n in (4, 6, 8)]
+    + [("gaussian_log_densities", [
+        {"array": [[0.3, 0.1, 0.2], [1.0, -2.0, 0.5]]},
+        {"array": [[0.2, 0.2, 0.2], [0.8, 0.5, 0.3]]},
+        {"array": [[[0.4, 0.2, 0.0], [0.2, 0.3, 0.0], [0.0, 0.0, 0.1]],
+                   [[0.1, 0.0, -0.05], [0.0, 0.2, 0.0], [-0.05, 0.0, 0.1]]]}])]
 )
 
 STATS_N = 20000
@@ -219,6 +229,25 @@ KMEANS_CASES = {
 }
 
 
+_PAIR = np.concatenate([
+    _KMEANS_RNG.multivariate_normal([0.0, 0.0, 0.0], [[1.0, 0.4, 0.0], [0.4, 0.8, 0.0], [0.0, 0.0, 0.5]], size=80),
+    _KMEANS_RNG.multivariate_normal([7.0, 0.0, 1.0], [[1.0, 0.0, -0.3], [0.0, 0.3, 0.0], [-0.3, 0.0, 0.6]], size=40),
+])
+
+# name: (data, n_components, seed, sample_size)
+GMM_CASES = {
+    "one_gaussian": (_KMEANS_RNG.uniform(size=(30, 3)), 1, 0, None),
+    "separated_blobs": (_KMEANS_RNG.permutation(_BLOBS), 4, 2, None),
+    "two_gaussians": (_KMEANS_RNG.permutation(_PAIR), 2, 1, None),
+}
+
+PERLIN_CASES = {
+    "perlin": dict(rng=1),
+    "perlin_raw": dict(normalize=False, rng=2),
+    "perlin_scale_raw": dict(scale=0.3, normalize=False, rng=3),
+}
+
+
 def by_color(row):
     """Sort key for colors, rounded so that float noise from sums in a
     different order cannot swap two colors with an equal component"""
@@ -256,6 +285,32 @@ COLOR_CASES = {
                                  data=IMAGE, n_colors=4, kernel_size=0.5, sample_size=0.75),
 }
 
+for _space in ("rgb", "hsv"):
+    # std_scale=0 draws only the means, which are the palette
+    COLOR_CASES[f"color_gmm_{_space}"] = field(
+        "MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5), data=IMAGE,
+        n_colors=4, color_space=_space, backend="gmm", std_scale=0.0)
+COLOR_CASES["color_hsv"] = field(
+    "MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5), data=IMAGE,
+    n_colors=4, kernel_size=0.5, color_space="hsv")
+COLOR_CASES["color_hsv_255"] = field(
+    "MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5),
+    data={"array": (_IMAGE * 255).tolist()}, n_colors=4, kernel_size=0.5, color_space="hsv")
+
+# The same image with noise, so that the Gaussians and the clusters have a width
+# With random_state=0, k-means in Python stops at a worse palette than with
+# almost any other seed, and the JS port does not, so these cases use 1
+_NOISY = np.clip(_IMAGE + _KMEANS_RNG.normal(scale=0.02, size=_IMAGE.shape), 0, 1)
+NOISY = {"array": _NOISY.tolist()}
+COLOR_CASES["color_hsv_noisy"] = field(
+    "MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5), data=NOISY,
+    n_colors=4, random_state=1, kernel_size=0.5, color_space="hsv")
+for _space in ("rgb", "hsv"):
+    for _scale in (1.0, 6.0):  # the second one is often clipped
+        STATS_CASES[f"color_gmm_{_space}_scale_{_scale:g}"] = field(
+            "MatrixColorField", min_corner=vec(-1.0, -1.0), max_corner=vec(1.0, 0.5), data=NOISY,
+            n_colors=4, random_state=1, color_space=_space, backend="gmm", std_scale=_scale, rng=9)
+
 
 def color_probs(color_field, x):
     probs = color_field.get_probs(x)
@@ -292,6 +347,20 @@ def main():
         cases.append({"name": name, "kind": "kmeans", "data": data.tolist(), "n_clusters": n_clusters,
                       "seed": seed, "sample_size": sample_size,
                       "expected": canonical_clusters(centers, labels)})
+
+    for name, (data, n_components, seed, sample_size) in GMM_CASES.items():
+        mixture = utils.gmm(data, n_components, rng=seed, sample_size=sample_size)
+        rows = [[*mean.tolist(), float(weight), *cov.ravel().tolist()] for weight, mean, cov in zip(*mixture)]
+        cases.append({"name": name, "kind": "gmm", "data": data.tolist(), "n_components": n_components,
+                      "seed": seed, "sample_size": sample_size, "expected": sorted(rows, key=by_color)})
+
+    for name, args in PERLIN_CASES.items():
+        f = vf.PerlinField(**args)
+        points = POINTS + [[-300.2, 41.7], [700.9, -512.3]]  # past the size of the tables
+        cases.append({"name": name, "kind": "perlin", "spec": field("PerlinField", **args),
+                      "permutations": [p.tolist() for p in f.permutations],
+                      "angles": [a.tolist() for a in f.angles], "points": points,
+                      "expected": [to_json(f(np.array(p, dtype=float))) for p in points]})
 
     for name, spec in COLOR_CASES.items():
         f = build(spec)
